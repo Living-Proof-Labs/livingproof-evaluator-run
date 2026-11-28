@@ -95,7 +95,8 @@ def test_ordinary_checks_and_verified_manual_precede_exact_release():
     assert guidelines_pin_drift(jobs["version"]["uses"], tag) is None
     assert jobs["version"]["uses"].endswith(f"semantic-release-candidate.yml@{tag}")
     assert jobs["version"]["permissions"] == {"contents": "read"}
-    assert jobs["manual"]["needs"] == "version"
+    assert set(jobs["manual"]["needs"]) == {"version", "smoke-proof"}
+    assert "needs.smoke-proof.result" in jobs["manual"]["if"]
     assert jobs["manual"]["with"]["version"] == "${{ needs.version.outputs.semver-version }}"
     assert jobs["manual"]["with"]["source-commit"] == "${{ needs.version.outputs.commit }}"
     assert "pytest -q --junitxml=artifacts/tests.xml" in " ".join(

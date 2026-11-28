@@ -50,11 +50,20 @@ jobs:
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
   manual:
-    needs: version
+    # Wait for the smoke on push and same-repository PRs so the Pages tar can
+    # include its report. workflow_dispatch and fork PRs skip the smoke; the
+    # job still runs, and Docs looks up the main push run on a retry.
+    needs: [version, smoke-proof]
     if: >-
-      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
-      (github.ref == 'refs/heads/main' &&
-       (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
+      always() &&
+      needs.version.result == 'success' &&
+      (needs.smoke-proof.result == 'success' ||
+       (needs.smoke-proof.result == 'skipped' &&
+        (github.event_name == 'workflow_dispatch' ||
+         github.event_name == 'pull_request'))) &&
+      ((github.event_name == 'pull_request' && github.base_ref == 'main') ||
+       (github.ref == 'refs/heads/main' &&
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch')))
     permissions:
       contents: read
       actions: read
@@ -121,7 +130,7 @@ jobs:
           {
             echo "### Run Integrity report"
             echo "Open \`report.html\` from the \`run-integrity-smoke-report\` artifact (30 days): ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}#artifacts"
-            echo "It is the released Reports Action's report for the one-trial G1 smoke, evaluated by this commit. Nothing is deployed to Pages."
+            echo "It is the released Reports Action's report for the one-trial G1 smoke, evaluated by this commit. After a successful Verify on main, the released manual publishes this report at the manual's /reports/ page."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Require this commit's successful Run Integrity result
         env:
@@ -138,19 +147,48 @@ jobs:
             cat "$RUNNER_TEMP/proof.json"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  reports-site:
+    name: Reports section
+    # Builds the section a release publishes, from this run's own smoke
+    # artifact, so a report that cannot be published fails here and not at deploy.
+    # History is restored only when the manual is packaged for Pages.
+    needs: smoke-proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: run-integrity-smoke-report
+          path: artifacts/smoke-report
+      - name: Place the thresholds the report cites under media
+        run: python3 tools/reports_section.py place-thresholds artifacts/smoke-report
+      - uses: Living-Proof-Labs/verification-reports-action/site@5ae0af9a34f13f1d4f190fec07c9cd659eda4333 # v3.13.0
+        with:
+          runs-dir: artifacts/smoke-report
+          output-dir: artifacts/reports-site/reports
+          evaluators: Living-Proof-Labs/livingproof-evaluator-run@${{ github.event.pull_request.head.sha || github.sha }}/livingproof-evaluator.json
+          restore-history: 'false'
+          site-url: https://docs.livingprooflabs.com/livingproof-evaluator-run/
   verification-gate:
     name: Repository verification gate
     # Always runs, so a failed or cancelled job still reports this required check.
     # Only the skips listed per event in ALLOWED_SKIPS pass; every other job must succeed.
     # Adding a verification job to this workflow requires adding it to `needs` here.
     if: always()
-    needs: [verify, version, manual, smoke, smoke-proof]
+    needs: [verify, version, manual, smoke, smoke-proof, reports-site]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
     env:
       NEEDS_JSON: ${{ toJSON(needs) }}
-      ALLOWED_SKIPS: '{"workflow_dispatch": ["verify", "smoke", "smoke-proof"], "merge_group": ["version", "manual"]}'
+      ALLOWED_SKIPS: '{"workflow_dispatch": ["verify", "smoke", "smoke-proof", "reports-site"], "merge_group": ["version", "manual"]}'
     steps:
       - name: Require complete successful verification evidence
         run: |

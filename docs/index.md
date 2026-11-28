@@ -18,6 +18,19 @@ python -m livingproof_evaluator_run evidence/manifest.json --media media --out r
 `--media` is the media job's artifact (`media.json` and `mcap/`) and is optional. See
 `recording` below.
 
+## Latest reports
+
+After a successful Verify on `main`, the released manual publishes the Run
+Integrity-only
+[Verification Reports Action](https://github.com/Living-Proof-Labs/verification-reports-action)
+smoke for that commit. Open the
+[latest reports](https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/).
+That page is the rendered report on this manual, not a temporary CI artifact.
+
+The smoke grades the pinned Unitree G1 walk-hallway trial with this evaluator.
+A robot FAIL on that trial is the robot's result, not a failure of this
+evaluator.
+
 ## Checks
 
 - `completeness` 1.1.0: see above. It also reads `media.json` when `--media` is given: every

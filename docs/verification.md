@@ -24,6 +24,15 @@ candidate commit. After publication, it checks the stable release and current
 `main` inside the deployment lock and deploys that same tar. A main run with
 no release due does not deploy.
 
+After a successful Verify on `main` that cuts a release, that same manual
+includes the Run Integrity-only smoke report at
+<https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/>,
+from the `run-integrity-smoke-report` artifact of the Verify run for the exact
+commit being deployed. The CI artifact is temporary and needs a GitHub
+sign-in; the manual page is the public copy. A Pages retry looks up that
+commit's successful Verify push to `main`.
+
+
 To retry a Pages delivery after publication, use **Verify → Run workflow** on
 `main` with the existing stable tag (`vX.Y.Z`) that points to current `main`.
 This read-only release check rebuilds and verifies the same versioned manual
