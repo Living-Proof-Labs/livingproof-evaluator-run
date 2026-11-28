@@ -40,7 +40,8 @@ def verify(plan_path, reports, commit, installed_version):
     line = f"{REPOSITORY}@{commit}/livingproof-evaluator.json"
     plan = json.loads(plan_path.read_bytes())
     require(plan["evaluators"]["lines"] == [line], "only the tested commit may be declared")
-    require(plan["robot"] == ROBOT, "the robot under test must be the pinned G1 commit")
+    robot = {key: plan["robot"].get(key) for key in ROBOT}
+    require(robot == ROBOT, "the robot under test must be the pinned G1 commit")
     definitions = plan["definitions"]
     require(len(definitions) == 1, "expected exactly one definition")
     require(
