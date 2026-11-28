@@ -33,7 +33,12 @@ def artifacts(tmp_path):
     line = f"{consumer.REPOSITORY}@{SHA}/livingproof-evaluator.json"
     plan = {
         "evaluators": {"lines": [line]},
-        "robot": {"repository": G1, "ref": G1_COMMIT},
+        "robot": {
+            "repository": G1,
+            "ref": G1_COMMIT,
+            "callerRepository": consumer.REPOSITORY,
+            "callerSha": SHA,
+        },
         "definitions": [{"execution": "capability-verifier", "configurations": ["stock"]}],
     }
     evidence = tmp_path / "unitree-g1-stock-mujoco-hallway/stock/evidence"
@@ -119,7 +124,7 @@ def test_rejects_the_wrong_plan(artifacts, kind):
     elif kind == "two":
         plan["definitions"].append(dict(plan["definitions"][0]))
     elif kind == "self":
-        plan["robot"] = {"repository": consumer.REPOSITORY, "ref": SHA}
+        plan["robot"] = {**plan["robot"], "repository": consumer.REPOSITORY, "ref": SHA}
     elif kind == "tag":
         plan["robot"]["ref"] = "v2.3.34"
     else:
