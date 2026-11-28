@@ -5,6 +5,8 @@ import hashlib
 import importlib.util
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -292,3 +294,86 @@ def test_smoke_proof_cannot_be_masked_by_a_pipe():
     step = proof.split("- name: Require this commit's successful Run Integrity result")[1]
     assert "set -euo pipefail" in step
     assert not re.search(r"assert_consumer\.py[^\n]*\|", step)
+
+
+def _cli(plan, reports, commit, version=VERSION, args=None):
+    command = [
+        sys.executable,
+        str(ROOT / "tools/assert_consumer.py"),
+        "--plan",
+        str(plan),
+        "--reports",
+        str(reports),
+        "--commit",
+        commit,
+        "--installed-version",
+        version,
+    ]
+    if args:
+        command = [sys.executable, str(ROOT / "tools/assert_consumer.py"), *args]
+    return subprocess.run(command, capture_output=True, text=True, check=False)
+
+
+def _write_artifacts(fixture):
+    root, plan, report = fixture
+    (root / "plan.json").write_text(json.dumps(plan))
+    (root / "unitree-g1-stock-mujoco-hallway/stock/report.json").write_text(json.dumps(report))
+    return root / "plan.json", root
+
+
+def test_cli_accepts_bound_success(artifacts):
+    """The gate runs the tool as a process, so a bound success must exit 0 with JSON."""
+    plan, reports = _write_artifacts(artifacts)
+    done = _cli(plan, reports, SHA)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["commit"] == SHA
+    assert done.stderr == ""
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "wrong-commit",
+        "short-commit",
+        "empty-plan",
+        "malformed-plan",
+        "missing-plan",
+        "missing-fields",
+        "empty-reports",
+        "wrong-version",
+        "empty-version",
+        "missing-argument",
+    ],
+)
+def test_cli_rejects_false_or_unreadable_input(artifacts, kind):
+    """A failed check must exit non-zero so `set -euo pipefail` fails the smoke-proof step."""
+    plan, reports = _write_artifacts(artifacts)
+    commit, version, args = SHA, VERSION, None
+    if kind == "wrong-commit":
+        commit = "b" * 40
+    elif kind == "short-commit":
+        commit = SHA[:7]
+    elif kind == "empty-plan":
+        plan.write_text("")
+    elif kind == "malformed-plan":
+        plan.write_text("{not json")
+    elif kind == "missing-plan":
+        plan.unlink()
+    elif kind == "missing-fields":
+        plan.write_text("{}")
+    elif kind == "empty-reports":
+        reports = artifacts[0] / "empty-reports"
+        reports.mkdir()
+    elif kind == "wrong-version":
+        version = "1.9.4"
+    elif kind == "empty-version":
+        version = ""
+    else:
+        args = ["--plan", str(plan), "--reports", str(reports), "--commit", SHA]
+    done = _cli(plan, reports, commit, version, args=args)
+    assert done.returncode != 0
+    assert done.stdout == ""
+    if kind == "missing-argument":
+        assert "installed-version" in done.stderr
+    else:
+        assert done.stderr.startswith("Run Integrity smoke proof failed:")
