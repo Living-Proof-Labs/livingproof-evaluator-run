@@ -1,0 +1,379 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The smoke proof rejects false successes, using tiny synthetic artifact fixtures."""
+
+import hashlib
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("consumer", ROOT / "tools/assert_consumer.py")
+consumer = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(consumer)
+SHA = "a" * 40
+G1 = "Living-Proof-Labs/livingproof-unitree-g1"
+G1_COMMIT = "d554c8243a12849dc7fe8acc1921bb3d4e5239a7"
+VERSION = "1.9.5.dev3"
+RESULT_VERSION = "1.9.5-dev.3"
+CHECKS = ["completeness", "pins", "plan-conformance", "termination", "recording"]
+
+
+def _write(root, uri, data):
+    path = root / uri
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return hashlib.sha256(data).hexdigest()
+
+
+@pytest.fixture
+def artifacts(tmp_path):
+    line = f"{consumer.REPOSITORY}@{SHA}/livingproof-evaluator.json"
+    plan = {
+        "evaluators": {"lines": [line]},
+        "robot": {
+            "repository": G1,
+            "ref": G1_COMMIT,
+            "callerRepository": consumer.REPOSITORY,
+            "callerSha": SHA,
+        },
+        "definitions": [{"execution": "capability-verifier", "configurations": ["stock"]}],
+    }
+    evidence = tmp_path / "unitree-g1-stock-mujoco-hallway/stock/evidence"
+    inputs = [
+        {"role": role, "uri": uri, "sha256": _write(evidence, uri, role.encode())}
+        for role, uri in [("manifest", "manifest.json"), ("observations", "trials/trial-01.json")]
+    ]
+    result = {
+        "format": "livingproof-evaluator-result/1.2.0",
+        "evaluator": {
+            "id": consumer.IDENTITY,
+            "kind": "integrity",
+            "version": RESULT_VERSION,
+        },
+        "inputs": inputs,
+        "integrity": {
+            "run": {"test_system_status": "COMPLETED", "success": True, "percentage": 100.0},
+            "checks": [{"id": name, "applicable": True, "success": True} for name in CHECKS],
+        },
+    }
+    report = {
+        "source_bundle": {
+            "assessment": {
+                "integrity_results": {consumer.IDENTITY: result},
+                "advisory_results": {},
+                "advisory_provenance": {},
+            }
+        }
+    }
+    (evidence.parent / "report.html").write_text("<h1>Run Integrity</h1>")
+    return tmp_path, plan, report
+
+
+def run(fixture, version=VERSION):
+    root, plan, report = fixture
+    (root / "plan.json").write_text(json.dumps(plan))
+    (root / "unitree-g1-stock-mujoco-hallway/stock/report.json").write_text(json.dumps(report))
+    return consumer.verify(root / "plan.json", root, SHA, version)
+
+
+def assessment(fixture):
+    return fixture[2]["source_bundle"]["assessment"]
+
+
+def result(fixture):
+    return assessment(fixture)["integrity_results"][consumer.IDENTITY]
+
+
+def test_accepts_bound_success(artifacts):
+    summary = run(artifacts)
+    assert summary["commit"] == SHA
+    assert summary["version"] == RESULT_VERSION
+
+
+def test_accepts_a_release_version(artifacts):
+    result(artifacts)["evaluator"]["version"] = "1.9.5"
+    assert run(artifacts, "1.9.5")["version"] == "1.9.5"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"{'Living-Proof-Labs/livingproof-evaluator-run'}@v1.9.4/livingproof-evaluator.json",
+        f"Living-Proof-Labs/livingproof-evaluator-run@{'b' * 40}/livingproof-evaluator.json",
+        f"Living-Proof-Labs/livingproof-evaluator-health@{SHA}/livingproof-evaluator.json",
+    ],
+)
+def test_rejects_a_declaration_for_another_commit_or_evaluator(artifacts, line):
+    artifacts[1]["evaluators"]["lines"] = [line]
+    with pytest.raises(ValueError):
+        run(artifacts)
+
+
+@pytest.mark.parametrize("kind", ["extra", "none", "fixture", "two", "config", "self", "tag"])
+def test_rejects_the_wrong_plan(artifacts, kind):
+    plan = artifacts[1]
+    if kind == "extra":
+        plan["evaluators"]["lines"].append("another evaluator")
+    elif kind == "none":
+        plan["evaluators"]["lines"] = []
+    elif kind == "fixture":
+        plan["definitions"][0]["execution"] = "fixture"
+    elif kind == "two":
+        plan["definitions"].append(dict(plan["definitions"][0]))
+    elif kind == "self":
+        plan["robot"] = {**plan["robot"], "repository": consumer.REPOSITORY, "ref": SHA}
+    elif kind == "tag":
+        plan["robot"]["ref"] = "v2.3.34"
+    else:
+        plan["definitions"][0]["configurations"] = ["stock", "playground"]
+    with pytest.raises(ValueError):
+        run(artifacts)
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "not-run",
+        "missing",
+        "extra-integrity",
+        "advisory",
+        "advisory-provenance",
+        "kind",
+        "failed",
+        "status",
+        "version",
+        "check-missing",
+        "check-skipped",
+        "check-failed",
+        "tamper",
+        "missing-input",
+        "unsafe",
+        "no-html",
+        "two-reports",
+    ],
+)
+def test_rejects_false_proof(artifacts, kind):
+    root = artifacts[0]
+    state = assessment(artifacts)
+    outcome = result(artifacts)
+    if kind == "not-run":
+        state["integrity_not_run"] = {"evaluator": "x", "job_result": "failure", "reason": "r"}
+    elif kind == "missing":
+        state["integrity_results"] = {}
+    elif kind == "extra-integrity":
+        state["integrity_results"]["other"] = {}
+    elif kind == "advisory":
+        state["advisory_results"] = {"livingproof-health": {}}
+    elif kind == "advisory-provenance":
+        state["advisory_provenance"] = {"livingproof-health": {}}
+    elif kind == "kind":
+        outcome["evaluator"]["kind"] = "advisory"
+    elif kind == "failed":
+        outcome["integrity"]["run"]["success"] = False
+    elif kind == "status":
+        outcome["integrity"]["run"]["test_system_status"] = "ERROR"
+    elif kind == "version":
+        outcome["evaluator"]["version"] = "1.9.4"
+    elif kind == "check-missing":
+        outcome["integrity"]["checks"] = outcome["integrity"]["checks"][:-1]
+    elif kind == "check-skipped":
+        outcome["integrity"]["checks"][-1]["applicable"] = False
+    elif kind == "check-failed":
+        outcome["integrity"]["checks"][0]["success"] = False
+    elif kind == "tamper":
+        (root / "unitree-g1-stock-mujoco-hallway/stock/evidence/manifest.json").write_bytes(b"x")
+    elif kind == "missing-input":
+        (root / "unitree-g1-stock-mujoco-hallway/stock/evidence/manifest.json").unlink()
+    elif kind == "unsafe":
+        outcome["inputs"][0]["uri"] = "../report.html"
+    elif kind == "no-html":
+        (root / "unitree-g1-stock-mujoco-hallway/stock/report.html").unlink()
+    else:
+        other = root / "second"
+        other.mkdir()
+        (other / "report.json").write_text("{}")
+    with pytest.raises((ValueError, OSError)):
+        run(artifacts)
+
+
+def test_rejects_a_report_that_does_not_name_run_integrity(artifacts):
+    (artifacts[0] / "unitree-g1-stock-mujoco-hallway/stock/report.html").write_text("<h1>x</h1>")
+    with pytest.raises(ValueError):
+        run(artifacts)
+
+
+@pytest.mark.parametrize("commit", ["", "v1.9.4", "a" * 39, "A" * 40])
+def test_rejects_a_commit_that_is_not_a_full_sha(artifacts, commit):
+    root, plan, report = artifacts
+    (root / "plan.json").write_text(json.dumps(plan))
+    (root / "unitree-g1-stock-mujoco-hallway/stock/report.json").write_text(json.dumps(report))
+    with pytest.raises(ValueError):
+        consumer.verify(root / "plan.json", root, commit, VERSION)
+
+
+WORKFLOW = (ROOT / ".github/workflows/verify.yml").read_text()
+ACTION_SHA = "5ae0af9a34f13f1d4f190fec07c9cd659eda4333"
+
+
+def job(name):
+    body = WORKFLOW.split(f"\n  {name}:\n", 1)[1]
+    return re.split(r"^  (?=[\w-]+:\s*$)", body, flags=re.MULTILINE)[0]
+
+
+def test_smoke_job_uses_the_released_workflow_pinned_by_sha():
+    smoke = job("smoke")
+    assert f"report.yml@{ACTION_SHA} # v3.13.0" in smoke
+    assert "needs: verify" in smoke
+    assert "definitions: tests/consumer/*.toml" in smoke
+    assert "artifact-name: run-integrity-smoke-report" in smoke
+    assert "media: true" in smoke
+    assert "comment: false" in smoke
+
+
+def test_smoke_grades_the_pinned_g1_not_the_evaluator_repository():
+    smoke = job("smoke")
+    assert "repository: Living-Proof-Labs/livingproof-unitree-g1" in smoke
+    assert "ref: d554c8243a12849dc7fe8acc1921bb3d4e5239a7" in smoke
+
+
+def test_smoke_declares_only_run_integrity_at_the_commit_under_test():
+    smoke = job("smoke")
+    declared = re.findall(r"^\s+evaluators: (.*)$", smoke, flags=re.MULTILINE)
+    assert declared == [
+        "Living-Proof-Labs/livingproof-evaluator-run@"
+        "${{ github.event.pull_request.head.sha || github.sha }}/livingproof-evaluator.json"
+    ]
+
+
+def test_smoke_runs_on_same_repository_pull_requests_and_never_on_forks():
+    smoke = job("smoke")
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in smoke
+    assert "pull_request_target" not in WORKFLOW
+    assert "secrets: inherit" not in WORKFLOW
+
+
+def test_smoke_permissions_are_job_scoped():
+    assert re.search(r"^permissions:\n  contents: read\n", WORKFLOW, flags=re.MULTILINE)
+    smoke = job("smoke")
+    assert "contents: read\n      pull-requests: write" in smoke
+    proof = job("smoke-proof")
+    assert "pull-requests" not in proof
+    assert "needs: smoke" in proof
+
+
+def test_smoke_proof_checks_out_the_commit_under_test_and_uploads_nothing_unpinned():
+    proof = job("smoke-proof")
+    assert "ref: ${{ github.event.pull_request.head.sha || github.sha }}" in proof
+    assert "fetch-depth: 0" in proof
+    assert "persist-credentials: false" in proof
+    assert "tools/assert_consumer.py" in proof
+    assert "GITHUB_STEP_SUMMARY" in proof
+    assert "run-integrity-smoke-report" in proof
+    for line in re.findall(r"^\s+- uses: (\S+)(?: #.*)?$", proof, flags=re.MULTILINE):
+        assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", line), line
+
+
+def test_definition_and_lock_are_the_one_trial_smoke():
+    folder = ROOT / "tests/consumer"
+    lock = json.loads((folder / "unitree-g1-stock-mujoco-hallway.lock.json").read_bytes())
+    definition = folder / lock["definition"]["path"]
+    assert hashlib.sha256(definition.read_bytes()).hexdigest() == lock["definition"]["sha256"]
+    assert "evaluators" not in lock
+    assert lock["plan"]["trials"]["count"] == 1
+    assert lock["robot"]["configurations"] == ["stock"]
+
+
+def test_smoke_proof_cannot_be_masked_by_a_pipe():
+    """GitHub's default `bash -e` has no pipefail, so `check | tee` would hide a failed check."""
+    proof = job("smoke-proof")
+    step = proof.split("- name: Require this commit's successful Run Integrity result")[1]
+    assert "set -euo pipefail" in step
+    assert not re.search(r"assert_consumer\.py[^\n]*\|", step)
+
+
+def _cli(plan, reports, commit, version=VERSION, args=None):
+    command = [
+        sys.executable,
+        str(ROOT / "tools/assert_consumer.py"),
+        "--plan",
+        str(plan),
+        "--reports",
+        str(reports),
+        "--commit",
+        commit,
+        "--installed-version",
+        version,
+    ]
+    if args:
+        command = [sys.executable, str(ROOT / "tools/assert_consumer.py"), *args]
+    return subprocess.run(command, capture_output=True, text=True, check=False)
+
+
+def _write_artifacts(fixture):
+    root, plan, report = fixture
+    (root / "plan.json").write_text(json.dumps(plan))
+    (root / "unitree-g1-stock-mujoco-hallway/stock/report.json").write_text(json.dumps(report))
+    return root / "plan.json", root
+
+
+def test_cli_accepts_bound_success(artifacts):
+    """The gate runs the tool as a process, so a bound success must exit 0 with JSON."""
+    plan, reports = _write_artifacts(artifacts)
+    done = _cli(plan, reports, SHA)
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["commit"] == SHA
+    assert done.stderr == ""
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "wrong-commit",
+        "short-commit",
+        "empty-plan",
+        "malformed-plan",
+        "missing-plan",
+        "missing-fields",
+        "empty-reports",
+        "wrong-version",
+        "empty-version",
+        "missing-argument",
+    ],
+)
+def test_cli_rejects_false_or_unreadable_input(artifacts, kind):
+    """A failed check must exit non-zero so `set -euo pipefail` fails the smoke-proof step."""
+    plan, reports = _write_artifacts(artifacts)
+    commit, version, args = SHA, VERSION, None
+    if kind == "wrong-commit":
+        commit = "b" * 40
+    elif kind == "short-commit":
+        commit = SHA[:7]
+    elif kind == "empty-plan":
+        plan.write_text("")
+    elif kind == "malformed-plan":
+        plan.write_text("{not json")
+    elif kind == "missing-plan":
+        plan.unlink()
+    elif kind == "missing-fields":
+        plan.write_text("{}")
+    elif kind == "empty-reports":
+        reports = artifacts[0] / "empty-reports"
+        reports.mkdir()
+    elif kind == "wrong-version":
+        version = "1.9.4"
+    elif kind == "empty-version":
+        version = ""
+    else:
+        args = ["--plan", str(plan), "--reports", str(reports), "--commit", SHA]
+    done = _cli(plan, reports, commit, version, args=args)
+    assert done.returncode != 0
+    assert done.stdout == ""
+    if kind == "missing-argument":
+        assert "installed-version" in done.stderr
+    else:
+        assert done.stderr.startswith("Run Integrity smoke proof failed:")
