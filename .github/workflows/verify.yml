@@ -64,19 +64,86 @@ jobs:
       version: ${{ needs.version.outputs.semver-version }}
       plan-run: ${{ needs.version.outputs.run-id }}
       plan-attempt: ${{ needs.version.outputs.run-attempt }}
+  smoke:
+    name: Released Reports Action / Run Integrity only
+    needs: verify
+    # Same-repository pull requests, merge groups and main. A fork's token is read-only and
+    # the released workflow declares pull-requests: write, so a fork's change is not run here.
+    # The nested workflow installs the evaluator in jobs that have contents: read and no
+    # token in their environment. Only its comment job writes, and comment: false skips it.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@5ae0af9a34f13f1d4f190fec07c9cd659eda4333 # v3.13.0
+    with:
+      definitions: tests/consumer/*.toml
+      artifact-name: run-integrity-smoke-report
+      media: true
+      comment: false
+      evaluators: Living-Proof-Labs/livingproof-evaluator-run@${{ github.event.pull_request.head.sha || github.sha }}/livingproof-evaluator.json
+  smoke-proof:
+    name: Run Integrity smoke provenance
+    needs: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          python-version: "3.12"
+      - name: Build the version the evaluator reports for this commit
+        run: uv sync --locked --no-default-groups
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: run-integrity-smoke-report-plan
+          path: artifacts/smoke-plan
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: run-integrity-smoke-report
+          path: artifacts/smoke-report
+      - name: Link the rendered report
+        run: |
+          {
+            echo "### Run Integrity report"
+            echo "Open \`report.html\` from the \`run-integrity-smoke-report\` artifact (30 days): ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}#artifacts"
+            echo "It is the released Reports Action's report for the one-trial G1 smoke, evaluated by this commit. Nothing is deployed to Pages."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Require this commit's successful Run Integrity result
+        env:
+          TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          version="$(uv run --no-sync python -c 'import importlib.metadata as m; print(m.version("livingproof-evaluator-run"))')"
+          python3 tools/assert_consumer.py --plan artifacts/smoke-plan/plan.json --reports artifacts/smoke-report --commit "$TESTED_COMMIT" --installed-version "$version" | tee -a "$RUNNER_TEMP/proof.json"
+          {
+            echo "Run Integrity-only smoke proof passed for \`$TESTED_COMMIT\` (evaluator version \`$version\`)."
+            echo
+            echo '```json'
+            cat "$RUNNER_TEMP/proof.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
   verification-gate:
     name: Repository verification gate
     # Always runs, so a failed or cancelled job still reports this required check.
     # Only the skips listed per event in ALLOWED_SKIPS pass; every other job must succeed.
     # Adding a verification job to this workflow requires adding it to `needs` here.
     if: always()
-    needs: [verify, version, manual]
+    needs: [verify, version, manual, smoke, smoke-proof]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
     env:
       NEEDS_JSON: ${{ toJSON(needs) }}
-      ALLOWED_SKIPS: '{"workflow_dispatch": ["verify"], "merge_group": ["version", "manual"]}'
+      ALLOWED_SKIPS: '{"workflow_dispatch": ["verify", "smoke", "smoke-proof"], "merge_group": ["version", "manual"]}'
     steps:
       - name: Require complete successful verification evidence
         run: |
