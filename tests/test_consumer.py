@@ -14,6 +14,8 @@ spec = importlib.util.spec_from_file_location("consumer", ROOT / "tools/assert_c
 consumer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(consumer)
 SHA = "a" * 40
+G1 = "Living-Proof-Labs/livingproof-unitree-g1"
+G1_COMMIT = "d554c8243a12849dc7fe8acc1921bb3d4e5239a7"
 VERSION = "1.9.5.dev3"
 RESULT_VERSION = "1.9.5-dev.3"
 CHECKS = ["completeness", "pins", "plan-conformance", "termination", "recording"]
@@ -31,6 +33,7 @@ def artifacts(tmp_path):
     line = f"{consumer.REPOSITORY}@{SHA}/livingproof-evaluator.json"
     plan = {
         "evaluators": {"lines": [line]},
+        "robot": {"repository": G1, "ref": G1_COMMIT},
         "definitions": [{"execution": "capability-verifier", "configurations": ["stock"]}],
     }
     evidence = tmp_path / "unitree-g1-stock-mujoco-hallway/stock/evidence"
@@ -104,7 +107,7 @@ def test_rejects_a_declaration_for_another_commit_or_evaluator(artifacts, line):
         run(artifacts)
 
 
-@pytest.mark.parametrize("kind", ["extra", "none", "fixture", "two", "config"])
+@pytest.mark.parametrize("kind", ["extra", "none", "fixture", "two", "config", "self", "tag"])
 def test_rejects_the_wrong_plan(artifacts, kind):
     plan = artifacts[1]
     if kind == "extra":
@@ -115,6 +118,10 @@ def test_rejects_the_wrong_plan(artifacts, kind):
         plan["definitions"][0]["execution"] = "fixture"
     elif kind == "two":
         plan["definitions"].append(dict(plan["definitions"][0]))
+    elif kind == "self":
+        plan["robot"] = {"repository": consumer.REPOSITORY, "ref": SHA}
+    elif kind == "tag":
+        plan["robot"]["ref"] = "v2.3.34"
     else:
         plan["definitions"][0]["configurations"] = ["stock", "playground"]
     with pytest.raises(ValueError):
@@ -219,6 +226,12 @@ def test_smoke_job_uses_the_released_workflow_pinned_by_sha():
     assert "artifact-name: run-integrity-smoke-report" in smoke
     assert "media: true" in smoke
     assert "comment: false" in smoke
+
+
+def test_smoke_grades_the_pinned_g1_not_the_evaluator_repository():
+    smoke = job("smoke")
+    assert "repository: Living-Proof-Labs/livingproof-unitree-g1" in smoke
+    assert "ref: d554c8243a12849dc7fe8acc1921bb3d4e5239a7" in smoke
 
 
 def test_smoke_declares_only_run_integrity_at_the_commit_under_test():
