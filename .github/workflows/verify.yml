@@ -127,8 +127,10 @@ jobs:
         env:
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          set -euo pipefail
           version="$(uv run --no-sync python -c 'import importlib.metadata as m; print(m.version("livingproof-evaluator-run"))')"
-          python3 tools/assert_consumer.py --plan artifacts/smoke-plan/plan.json --reports artifacts/smoke-report --commit "$TESTED_COMMIT" --installed-version "$version" | tee -a "$RUNNER_TEMP/proof.json"
+          python3 tools/assert_consumer.py --plan artifacts/smoke-plan/plan.json --reports artifacts/smoke-report --commit "$TESTED_COMMIT" --installed-version "$version" > "$RUNNER_TEMP/proof.json"
+          cat "$RUNNER_TEMP/proof.json"
           {
             echo "Run Integrity-only smoke proof passed for \`$TESTED_COMMIT\` (evaluator version \`$version\`)."
             echo
