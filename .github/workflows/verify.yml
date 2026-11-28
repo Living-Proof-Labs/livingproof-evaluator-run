@@ -80,6 +80,11 @@ jobs:
     uses: Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@5ae0af9a34f13f1d4f190fec07c9cd659eda4333 # v3.13.0
     with:
       definitions: tests/consumer/*.toml
+      # The robot under test is the pinned G1 (the peeled commit of livingproof-unitree-g1
+      # v2.3.34), as in the Action's own smoke. Without these inputs the Action grades the
+      # caller, which is this evaluator, as the robot and refuses it before any trial.
+      repository: Living-Proof-Labs/livingproof-unitree-g1
+      ref: d554c8243a12849dc7fe8acc1921bb3d4e5239a7
       artifact-name: run-integrity-smoke-report
       media: true
       comment: false

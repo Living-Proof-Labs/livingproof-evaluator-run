@@ -8,6 +8,10 @@ import re
 from pathlib import Path
 
 REPOSITORY = "Living-Proof-Labs/livingproof-evaluator-run"
+ROBOT = {
+    "repository": "Living-Proof-Labs/livingproof-unitree-g1",
+    "ref": "d554c8243a12849dc7fe8acc1921bb3d4e5239a7",
+}
 IDENTITY = "livingproof-run-integrity"
 CHECKS = ("completeness", "pins", "plan-conformance", "termination", "recording")
 
@@ -36,6 +40,7 @@ def verify(plan_path, reports, commit, installed_version):
     line = f"{REPOSITORY}@{commit}/livingproof-evaluator.json"
     plan = json.loads(plan_path.read_bytes())
     require(plan["evaluators"]["lines"] == [line], "only the tested commit may be declared")
+    require(plan["robot"] == ROBOT, "the robot under test must be the pinned G1 commit")
     definitions = plan["definitions"]
     require(len(definitions) == 1, "expected exactly one definition")
     require(

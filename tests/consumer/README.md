@@ -14,12 +14,16 @@ no Action version is bumped.
 The one-trial stock G1 definition and lock come from the Action's own `tests/smoke/g1`
 at v3.13.0. The lock's legacy `evaluators` entry is removed because the Action ignores it.
 Fixture definitions never run the evaluator loader, so this stage records one real pinned
-G1 simulation with MCAP. The robot, world, specs and runner pins are the Action's.
+G1 simulation with MCAP. The robot, world, specs and runner pins are the Action's. The
+workflow passes `repository` and `ref` for that robot (the peeled commit of
+`livingproof-unitree-g1` v2.3.34); without them the Action treats the calling repository as
+the robot.
 
 ## What the proof requires
 
 `tools/assert_consumer.py` fails unless all of these hold:
 
+- the robot under test is the pinned G1 commit, not this repository;
 - the plan declares exactly one evaluator line, Run Integrity at the tested commit, for one
   `capability-verifier` definition (not a fixture);
 - the report has exactly one integrity result, `livingproof-run-integrity`, no
