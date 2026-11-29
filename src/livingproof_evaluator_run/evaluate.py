@@ -635,8 +635,10 @@ def _write_result(
         "integrity": {"run": run, "trials": trials, "checks": checks},
         "descriptor": descriptor,
     }
-    # Cap at 50 (failed first) before the rows are written. A list that would
-    # overflow descriptor.facts is rejected rather than emitted.
+    # Cap at 50 (failed first) and validate before any future emit. A list that
+    # would overflow descriptor.facts is rejected rather than written.
+    # Do not write descriptor.facts until a reports-action release accepts
+    # livingproof-evaluator v1.12.0; today's Action refuses the extra field.
     facts = rows.collect(reports)
     malformed = rows.validate(facts)
     if malformed:
@@ -645,8 +647,6 @@ def _write_result(
             file=sys.stderr,
         )
         return 1
-    if facts:
-        descriptor["facts"] = facts
     refused = _refused(descriptor)
     if refused:
         # Never write a result the contract would reject and report success.
