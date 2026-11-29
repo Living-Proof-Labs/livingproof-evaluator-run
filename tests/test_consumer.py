@@ -21,6 +21,14 @@ G1_COMMIT = "d554c8243a12849dc7fe8acc1921bb3d4e5239a7"
 VERSION = "1.9.5.dev3"
 RESULT_VERSION = "1.9.5-dev.3"
 CHECKS = ["completeness", "pins", "plan-conformance", "termination", "recording"]
+# The passed row each check writes to descriptor.facts (rows.CHECK_LABELS), #88.
+ROW_LABELS = [
+    "Trial evidence is complete",
+    "Runner, world and settings match the lock",
+    "Trials match the plan",
+    "Trials ended for allowed reasons",
+    "Recordings are usable",
+]
 
 
 def _write(root, uri, data):
@@ -60,6 +68,12 @@ def artifacts(tmp_path):
             "run": {"test_system_status": "COMPLETED", "success": True, "percentage": 100.0},
             "checks": [{"id": name, "applicable": True, "success": True} for name in CHECKS],
         },
+        "descriptor": {
+            "facts": [
+                *({"state": "passed", "label": label, "detail": "ok."} for label in ROW_LABELS),
+                {"state": "setting", "label": "Stop reasons allowed", "detail": "Goal reached"},
+            ]
+        },
     }
     report = {
         "source_bundle": {
@@ -70,7 +84,8 @@ def artifacts(tmp_path):
             }
         }
     }
-    (evidence.parent / "report.html").write_text("<h1>Run Integrity</h1>")
+    rows = "".join(f"<li>{label}</li>" for label in ROW_LABELS)
+    (evidence.parent / "report.html").write_text(f"<h1>Run Integrity</h1><ul>{rows}</ul>")
     return tmp_path, plan, report
 
 
@@ -215,6 +230,49 @@ def test_accepts_results_with_no_scenario_card(artifacts):
     root, plan, report = artifacts
     report["source_bundle"]["results"] = [{"evaluator_results": []}]
     assert run((root, plan, report))["version"] == RESULT_VERSION
+
+
+def test_reports_the_rows_the_result_wrote(artifacts):
+    """The proof says how many descriptor.facts rows reached the released report (#88)."""
+    assert run(artifacts)["facts"] == len(ROW_LABELS) + 1
+
+
+@pytest.mark.parametrize(
+    "kind",
+    ["no-descriptor", "no-facts", "empty-facts", "row-missing", "row-not-passed", "row-not-shown"],
+)
+def test_rejects_a_result_without_its_rows(artifacts, kind):
+    """Run Integrity rows must be written as descriptor.facts and shown in the report (#88)."""
+    outcome = result(artifacts)
+    facts = outcome["descriptor"]["facts"]
+    if kind == "no-descriptor":
+        del outcome["descriptor"]
+    elif kind == "no-facts":
+        del outcome["descriptor"]["facts"]
+    elif kind == "empty-facts":
+        outcome["descriptor"]["facts"] = []
+    elif kind == "row-missing":
+        outcome["descriptor"]["facts"] = facts[1:]
+    elif kind == "row-not-passed":
+        facts[2]["state"] = "not_checked"
+    else:
+        html = artifacts[0] / "unitree-g1-stock-mujoco-hallway/stock/report.html"
+        html.write_text(html.read_text().replace(ROW_LABELS[-1], "Recordings"))
+    with pytest.raises(ValueError):
+        run(artifacts)
+
+
+def test_finds_a_row_label_the_report_escaped(artifacts):
+    """The report escapes plain text, so the proof looks for the escaped label."""
+    label = "Runner & world match"
+    result(artifacts)["descriptor"]["facts"][1]["label"] = label
+    html = artifacts[0] / "unitree-g1-stock-mujoco-hallway/stock/report.html"
+    html.write_text(html.read_text().replace(ROW_LABELS[1], "Runner &amp; world match"))
+    consumer.ROW_LABELS = {**consumer.ROW_LABELS, "pins": label}
+    try:
+        assert run(artifacts)["facts"] == len(ROW_LABELS) + 1
+    finally:
+        consumer.ROW_LABELS = {**consumer.ROW_LABELS, "pins": ROW_LABELS[1]}
 
 
 def test_rejects_a_report_that_does_not_name_run_integrity(artifacts):

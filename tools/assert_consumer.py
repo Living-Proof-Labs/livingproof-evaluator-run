@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import html as markup
 import json
 import re
 from pathlib import Path
@@ -14,6 +15,14 @@ ROBOT = {
 }
 IDENTITY = "livingproof-run-integrity"
 CHECKS = ("completeness", "pins", "plan-conformance", "termination", "recording")
+# The passed row each check writes to descriptor.facts (rows.CHECK_LABELS in the package).
+ROW_LABELS = {
+    "completeness": "Trial evidence is complete",
+    "pins": "Runner, world and settings match the lock",
+    "plan-conformance": "Trials match the plan",
+    "termination": "Trials ended for allowed reasons",
+    "recording": "Recordings are usable",
+}
 
 
 def require(condition, message):
@@ -84,13 +93,25 @@ def verify(plan_path, reports, commit, installed_version):
     evidence = path.parent / "evidence"
     for item in result["inputs"]:
         bound_file(evidence, item["uri"], item["sha256"])
+    facts = (result.get("descriptor") or {}).get("facts")
+    require(isinstance(facts, list) and facts, "the result wrote no descriptor.facts rows")
+    states = {row.get("label"): row.get("state") for row in facts if isinstance(row, dict)}
+    for name in CHECKS:
+        label = ROW_LABELS[name]
+        require(label in states, f"missing descriptor.facts row: {label}")
+        require(states[label] == "passed", f"descriptor.facts row not passed: {label}")
     html = path.parent / "report.html"
     require(html.is_file(), "missing user-facing report")
-    require("Run Integrity" in html.read_text(encoding="utf-8"), "report omits Run Integrity")
+    page = html.read_text(encoding="utf-8")
+    require("Run Integrity" in page, "report omits Run Integrity")
+    for name in CHECKS:
+        label = ROW_LABELS[name]
+        require(markup.escape(label, quote=False) in page, f"report omits the row: {label}")
     return {
         "commit": commit,
         "version": evaluator["version"],
         "checks": sorted(checks),
+        "facts": len(facts),
         "report": str(html),
     }
 
