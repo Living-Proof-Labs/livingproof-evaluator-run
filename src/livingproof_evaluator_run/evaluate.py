@@ -55,6 +55,9 @@ class Report:
     shown: list[dict] = field(default_factory=list)
     # The settings this check judged with, as rows (see ``rows``), when it applied.
     settings: list[dict] = field(default_factory=list)
+    # The passed-row detail when it should differ from success_copy (the recordings
+    # row omits the gap, which has its own settings row). None means use success_copy.
+    pass_detail: str | None = None
 
 
 def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None) -> int:
@@ -485,12 +488,15 @@ def _recording(outcome: recording.Outcome) -> Report:
         for item in outcome.findings
     ]
     success = None
+    passed = None
     if outcome.applicable and not outcome.findings:
         gap = outcome.limits["max_gap_seconds"]
         success = (
             "Every recording read is a usable MCAP file that matches media.json,"
             f" with no gap over {gap} s."
         )
+        # The gap is a settings row; the passed row does not repeat it.
+        passed = rows.RECORDINGS_PASSED
     settings = []
     if outcome.applicable and outcome.limits is not None:
         if outcome.required_channels:
@@ -500,7 +506,14 @@ def _recording(outcome: recording.Outcome) -> Report:
                 )
             )
         settings.append(rows.gap_setting(outcome.limits["max_gap_seconds"]))
-    return Report(check, success_copy=success, notes=notes, shown=shown, settings=settings)
+    return Report(
+        check,
+        success_copy=success,
+        notes=notes,
+        shown=shown,
+        settings=settings,
+        pass_detail=passed,
+    )
 
 
 _ESCAPE = re.compile(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})")
