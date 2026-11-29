@@ -379,13 +379,30 @@ def _matched_lock_sentence(matched: list[str]) -> str:
     """A pins pass line that states which subjects matched, as a current state."""
     if not matched:
         return "Nothing matched the verification lock."
-    names = [name.replace("-", " ") for name in matched]
-    names[0] = names[0][:1].upper() + names[0][1:]
+    names: list[str] = []
+    plural = False
+    for index, subject in enumerate(matched):
+        name, is_plural = _pass_name(subject, first=index == 0)
+        names.append(name)
+        plural = plural or is_plural
     if len(names) == 1:
-        return f"{names[0]} matches the verification lock."
+        verb = "match" if plural else "matches"
+        return f"{names[0]} {verb} the verification lock."
     if len(names) == 2:
         return f"{names[0]} and {names[1]} match the verification lock."
     return f"{', '.join(names[:-1])} and {names[-1]} match the verification lock."
+
+
+def _pass_name(subject: str, *, first: bool) -> tuple[str, bool]:
+    """The wording and whether it takes a plural verb, for one pins subject."""
+    if subject in rows.SUBJECTS:
+        label, _phrase, pronoun = rows.SUBJECTS[subject]
+        name = label if first else label[:1].lower() + label[1:]
+        return name, pronoun == "they"
+    name = subject.replace("-", " ")
+    if first:
+        name = name[:1].upper() + name[1:]
+    return name, False
 
 
 def _words(subject: str) -> str:
