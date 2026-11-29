@@ -37,6 +37,25 @@ def _validate(document: dict) -> list[str]:
     return validate_document(document)
 
 
+def facts_of(document: dict) -> list[dict]:
+    """The emitted descriptor.facts rows, or an empty list."""
+    return list((document.get("descriptor") or {}).get("facts") or [])
+
+
+def facts_text(document: dict) -> str:
+    """Labels, details and a Default marker, for tests that used to read the card prose."""
+    parts: list[str] = []
+    for row in facts_of(document):
+        parts.append(f"{row.get('label', '')} {row.get('detail', '')}")
+        if row.get("default") is True:
+            parts.append("default")
+    return " ".join(parts)
+
+
+def not_checked_labels(document: dict) -> list[str]:
+    return [row["label"] for row in facts_of(document) if row["state"] == "not_checked"]
+
+
 def test_good_fixture_completes_with_a_conforming_result(tmp_path: Path) -> None:
     out = tmp_path / "result.json"
     code = _evaluate(GOOD, out)

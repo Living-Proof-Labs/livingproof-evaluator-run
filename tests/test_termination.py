@@ -242,9 +242,9 @@ def test_a_broken_simulation_is_a_finding_under_the_default(tmp_path: Path) -> N
 
 def test_the_summary_says_the_default_list_was_used(tmp_path: Path) -> None:
     document, _ = _doctored(tmp_path, lambda folder: None)
-    copy_ = document["descriptor"]["success_copy"]
-    assert "default" in copy_
-    assert "simulation-broken" in copy_
+    settings = [row for row in base.facts_of(document) if row["label"] == "Stop reasons allowed"]
+    assert settings and settings[0].get("default") is True
+    assert "simulation-broken" in settings[0]["detail"]
 
 
 def _declare(reasons: object, where: str = "plan"):
@@ -330,7 +330,8 @@ def test_a_declaration_that_names_no_known_reason_falls_back_to_the_default(
 
     document, check = _doctored(tmp_path, change)
     assert _categories(check) == ["disallowed-stop-reason"]
-    assert "default" in document["descriptor"]["details_copy"]
+    settings = [row for row in base.facts_of(document) if row["label"] == "Stop reasons allowed"]
+    assert settings and settings[0].get("default") is True
     _conforming_error(document)
 
 
@@ -504,7 +505,7 @@ def test_no_readable_trial_means_not_applicable(tmp_path: Path) -> None:
         "findings": [],
         "referrals": [],
     }
-    assert "Not checked: termination" in document["descriptor"]["details_copy"]
+    assert "Trials ended for allowed reasons" in base.not_checked_labels(document)
     assert base._validate(document) == []
 
 

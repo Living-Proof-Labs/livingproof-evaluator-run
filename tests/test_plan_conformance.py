@@ -250,7 +250,9 @@ def test_the_summary_says_whether_the_lock_was_compared(tmp_path: Path) -> None:
     copy_ = document["descriptor"]["success_copy"]
     assert "The plan and the trials agree on the trial count." in copy_
     assert "the lock agree" not in copy_
-    assert "Not checked: lock trial count, lock command speed." in copy_
+    labels = base.not_checked_labels(document)
+    assert "Trial count against the lock" in labels
+    assert "Command speed against the lock" in labels
 
 
 def test_real_run_conforms(tmp_path: Path) -> None:
@@ -572,7 +574,7 @@ def test_text_copied_from_evidence_is_shown_escaped(tmp_path: Path) -> None:
     assert _categories(check) == ["path-mismatch"]
     shown = document["descriptor"]["findings"]
     assert all("<" not in item["text"] and "\n" not in item["text"] for item in shown)
-    assert len(document["descriptor"]["details_copy"]) <= 1000
+    assert "details_copy" not in document["descriptor"]
     _conforming_error(document)
 
 
@@ -693,15 +695,17 @@ def test_the_comparisons_not_made_are_not_in_the_denominator(tmp_path: Path) -> 
 
 
 def test_the_descriptor_notes_come_from_not_checked(tmp_path: Path) -> None:
-    """One 'Not checked' sentence names every subject any check left out, so a note about the
-    lock does not push a sentence off the 400-character card."""
-    both = _run_request(_request("no-lock"), tmp_path)["descriptor"]["success_copy"]
-    assert "Not checked: lock trial count, lock command speed." in both
+    """Each comparison the check did not make is its own not-checked facts row."""
+    both = _run_request(_request("no-lock"), tmp_path)
+    labels = base.not_checked_labels(both)
+    assert "Trial count against the lock" in labels
+    assert "Command speed against the lock" in labels
     request = _request("lock-checked")
     del request["integrity"]["evidence"][CHECK]["lock"]["plan"]["command_speed"]
-    speed = _run_request(request, tmp_path)["descriptor"]["success_copy"]
-    assert "Not checked: lock command speed." in speed
-    assert "lock trial count" not in speed
+    speed = _run_request(request, tmp_path)
+    labels = base.not_checked_labels(speed)
+    assert "Command speed against the lock" in labels
+    assert "Trial count against the lock" not in labels
 
 
 def test_a_request_without_plan_conformance_evidence_is_not_applicable(tmp_path: Path) -> None:

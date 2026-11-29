@@ -38,7 +38,8 @@ def test_recorded_value_is_shown_escaped_and_still_a_finding(tmp_path: Path, bad
     assert finding["subject"] == "world"
     assert is_plain(finding["summary"])
     assert all(is_plain(item["text"]) for item in document["descriptor"]["findings"])
-    assert is_plain(document["descriptor"]["details_copy"])
+    for row in base.facts_of(document):
+        assert is_plain(row["label"]) and is_plain(row["detail"])
     # The reader sees what was recorded, not a blank.
     assert escape(bad) in finding["summary"]
     assert base._validate(document) == []

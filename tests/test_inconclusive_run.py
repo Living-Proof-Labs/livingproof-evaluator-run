@@ -75,7 +75,9 @@ def test_nothing_applicable_gives_the_published_inconclusive_run(tmp_path: Path)
     assert not any(check["applicable"] for check in document["integrity"]["checks"])
     assert document["integrity"]["trials"] == expected["trials"]
     assert document["descriptor"]["findings"] == []
-    assert "not graded" in document["descriptor"]["details_copy"]
+    assert "details_copy" not in document["descriptor"]
+    assert base.not_checked_labels(document)
+    assert {row["state"] for row in base.facts_of(document)} <= {"not_checked", "setting"}
     assert base._validate(document) == []
 
 

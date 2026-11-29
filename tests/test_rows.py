@@ -368,8 +368,9 @@ def test_the_recordings_are_usable_detail_does_not_repeat_the_gap(
     assert "0.05" not in usable["detail"]
     (gap,) = [row for row in found if row["label"] == "Longest gap allowed"]
     assert "0.05" in gap["detail"]
-    # The descriptor still carries the gap, because the rows are not in the result yet.
-    assert "with no gap over 0.05 s" in document["descriptor"]["details_copy"]
+    # The gap lives on the settings row and is not repeated as details_copy prose.
+    assert "details_copy" not in document["descriptor"]
+    assert "gap" not in usable["detail"]
 
 
 @pytest.mark.parametrize("name", _names())

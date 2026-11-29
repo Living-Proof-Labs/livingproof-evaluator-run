@@ -368,12 +368,24 @@ def _pins(outcome: pins.PinsOutcome | None) -> Report:
         check["not_checked"] = outcome.not_checked
     success = None
     if not findings:
-        matched = ", ".join(outcome.matched) or "nothing"
-        success = f"Matched the verification lock: {matched}."
+        success = _matched_lock_sentence(outcome.matched)
     shown = [
         {"text": _clip(item["summary"], 280), "severity": "Needs attention"} for item in findings
     ]
     return Report(check, success_copy=success, unchecked=unchecked, shown=shown)
+
+
+def _matched_lock_sentence(matched: list[str]) -> str:
+    """A pins pass line that states which subjects matched, as a current state."""
+    if not matched:
+        return "Nothing matched the verification lock."
+    names = [name.replace("-", " ") for name in matched]
+    names[0] = names[0][:1].upper() + names[0][1:]
+    if len(names) == 1:
+        return f"{names[0]} matches the verification lock."
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]} match the verification lock."
+    return f"{', '.join(names[:-1])} and {names[-1]} match the verification lock."
 
 
 def _words(subject: str) -> str:
@@ -573,11 +585,6 @@ def _write_result(
         "icon": ICON,
         "icon_accessible_name": DISPLAY_NAME,
     }
-    notes = " ".join(note for report in reports for note in report.notes)
-    unchecked = [name for report in reports for name in report.unchecked]
-    if unchecked:
-        # One sentence, so what the checks left out costs the 400-character card the least.
-        notes = " ".join(part for part in (notes, f"Not checked: {', '.join(unchecked)}.") if part)
     # Text copied out of evidence is escaped, so the descriptor matches the contract's
     # plain-text pattern whatever the evidence holds.
     # They are also cut to the contract's lengths on whole escape boundaries. The check's
@@ -592,7 +599,6 @@ def _write_result(
         for report in reports
         for item in report.shown
     ]
-    overflow_note = ""
     if len(all_shown) > MAX_FINDINGS:
         keep = MAX_FINDINGS - 1
         dropped = len(all_shown) - keep
@@ -601,51 +607,16 @@ def _write_result(
         shown = [*all_shown[:keep], {"text": overflow_note}]
     else:
         shown = all_shown
+    # The rows now carry the checks, the not-checked reasons and the settings, so
+    # details_copy must not repeat that prose. success_copy keeps only the check
+    # sentences, as a fallback for a reporter that does not yet render facts.
     if not applicable:
-        details = "No check applied to this run, so run integrity is not graded."
-        descriptor["details_copy"] = _clip(
-            " ".join(part for part in (details, notes) if part),
-            DESCRIPTOR_LIMITS["details_copy"],
-        )
         descriptor["findings"] = []
     elif success:
-        # success_copy is at most 400 characters. "Stop reasons" notes are dropped
-        # first when that summary is tight, then a check-passed sentence is dropped
-        # last-check-first, before a "Not checked" note is ever cut. The report
-        # shows details_copy whenever it is present, and only falls back to
-        # success_copy when details_copy is empty (livingproof-evaluator-run#70),
-        # so the full card text (a sentence for every check, plus the notes,
-        # including stop reasons) is written to details_copy, up to 1000
-        # characters, after the 400-character summary is packed.
         all_parts = [report.success_copy for report in reports if report.success_copy]
-        raw_notes = [note for report in reports for note in report.notes]
-        if unchecked:
-            raw_notes.append(f"Not checked: {', '.join(unchecked)}.")
-        parts = list(all_parts)
-        stop, kept = [], []
-        for note in raw_notes:
-            (stop if note.startswith("Stop reasons:") else kept).append(note)
-
-        def packed(pass_parts: list[str], extra: list[str]) -> str:
-            return " ".join([*pass_parts, *extra])
-
-        tail = [*stop, *kept]
-        while stop and len(packed(parts, tail)) > 400:
-            stop.pop()
-            tail = [*stop, *kept, "More notes."]
-        while parts and len(packed(parts, tail)) > 400:
-            parts.pop()
-        descriptor["success_copy"] = _clip(packed(parts, tail), 400)
-        details = " ".join(part for part in (*all_parts, *raw_notes) if part)
-        if details:
-            descriptor["details_copy"] = _clip(details, DESCRIPTOR_LIMITS["details_copy"])
+        if all_parts:
+            descriptor["success_copy"] = _clip(" ".join(all_parts), 400)
     else:
-        kept = all_shown[: MAX_FINDINGS - 1] if overflow_note else shown
-        problems = " ".join(item["text"] for item in kept)
-        tail = " ".join(part for part in (overflow_note, notes) if part)
-        room = max(0, DESCRIPTOR_LIMITS["details_copy"] - (len(tail) + 1 if tail else 0))
-        text = _clip(problems, room)
-        descriptor["details_copy"] = f"{text} {tail}" if text and tail else (tail or text)
         descriptor["findings"] = shown
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     document = {
@@ -664,15 +635,18 @@ def _write_result(
         "integrity": {"run": run, "trials": trials, "checks": checks},
         "descriptor": descriptor,
     }
-    # The rows are built and checked here, though the contract has no field to carry them yet
-    # (livingproof-evaluator#86), so a row that would be malformed is never silently dropped.
-    malformed = rows.validate(rows.collect(reports))
+    # Cap at 50 (failed first) before the rows are written. A list that would
+    # overflow descriptor.facts is rejected rather than emitted.
+    facts = rows.collect(reports)
+    malformed = rows.validate(facts)
     if malformed:
         print(
             f"livingproof-evaluator-run: rows {malformed[0]}; no result written",
             file=sys.stderr,
         )
         return 1
+    if facts:
+        descriptor["facts"] = facts
     refused = _refused(descriptor)
     if refused:
         # Never write a result the contract would reject and report success.
@@ -697,7 +671,7 @@ def _refused(descriptor: dict) -> str | None:
     if len(findings) > MAX_FINDINGS:
         return f"has {len(findings)} findings, more than {MAX_FINDINGS}"
     for key, value in descriptor.items():
-        if key not in ("icon", "findings"):
+        if key not in ("icon", "findings", "facts"):
             reason = _text_problem(key, value, DESCRIPTOR_LIMITS)
             if reason:
                 return reason

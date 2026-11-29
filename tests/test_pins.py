@@ -22,6 +22,14 @@ import test_completeness as base
 from livingproof_evaluator_run import evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 
+_SUBJECT_LABEL = {
+    "specs": "Spec files",
+    "runner": "Runner",
+    "verifier": "Verifier",
+    "world": "World",
+    "configuration": "Configuration",
+}
+
 GOOD = base.FIXTURES.parent / "pins" / "good"
 ZERO = "0" * 64
 ZERO_COMMIT = "0" * 40
@@ -78,11 +86,14 @@ def test_good_run_matches_its_lock_and_lists_what_was_not_checked(tmp_path: Path
     assert document["integrity"]["run"]["test_system_status"] == "COMPLETED"
     assert "conclusion" not in document["integrity"]["run"]
     # Today's evidence records no spec file digests and no verifier image digest.
-    copy = document["descriptor"]["success_copy"]
-    assert "Not checked: specs, verifier" in copy
-    assert "world" in copy.split("Not checked")[0]
-    assert "configuration" in copy.split("Not checked")[0]
-    assert "runner" in copy.split("Not checked")[0]
+    for subject in ("specs", "verifier"):
+        assert _SUBJECT_LABEL[subject] in base.not_checked_labels(document)
+    matched = next(
+        row["detail"]
+        for row in base.facts_of(document)
+        if row["label"] == "Runner, world and settings match the lock"
+    )
+    assert "world" in matched and "configuration" in matched and "Runner" in matched
     assert base._validate(document) == []
 
 
@@ -200,7 +211,8 @@ def test_world_without_a_recorded_digest_is_not_checked(tmp_path: Path) -> None:
     pins = _check(document, "pins")
     assert pins["success"] is True
     assert pins["findings"] == []
-    assert "Not checked: specs, verifier, world" in document["descriptor"]["success_copy"]
+    for subject in ("specs", "verifier", "world"):
+        assert _SUBJECT_LABEL[subject] in base.not_checked_labels(document)
     assert {i["subject"]: i["reason"] for i in pins["not_checked"]} == {
         "specs": "not-recorded",
         "verifier": "not-recorded",
@@ -220,7 +232,8 @@ def test_run_manifest_of_another_run_is_not_used(tmp_path: Path) -> None:
     document = _run(folder, tmp_path)
     pins = _check(document, "pins")
     assert pins["findings"] == []
-    assert "Not checked: specs, verifier, world" in document["descriptor"]["success_copy"]
+    for subject in ("specs", "verifier", "world"):
+        assert _SUBJECT_LABEL[subject] in base.not_checked_labels(document)
 
 
 def test_unrecorded_configuration_and_runner_are_not_checked(tmp_path: Path) -> None:
@@ -235,8 +248,8 @@ def test_unrecorded_configuration_and_runner_are_not_checked(tmp_path: Path) -> 
     document = _run(folder, tmp_path)
     pins = _check(document, "pins")
     assert pins["findings"] == []
-    copy = document["descriptor"]["success_copy"]
-    assert "Not checked: specs, runner, verifier, configuration" in copy
+    for subject in ("specs", "runner", "verifier", "configuration"):
+        assert _SUBJECT_LABEL[subject] in base.not_checked_labels(document)
     assert {i["subject"]: i["reason"] for i in pins["not_checked"]} == {
         "specs": "not-recorded",
         "runner": "not-recorded",
@@ -257,7 +270,7 @@ def test_a_lock_that_declares_nothing_for_a_subject_is_not_checked(tmp_path: Pat
     document = _run(folder, tmp_path)
     pins = _check(document, "pins")
     assert pins["findings"] == []
-    assert "world" in document["descriptor"]["success_copy"].split("Not checked")[1]
+    assert _SUBJECT_LABEL["world"] in base.not_checked_labels(document)
     # The lock lacks it: not-declared, where a run that recorded nothing is not-recorded.
     assert {"subject": "world", "reason": "not-declared"} in pins["not_checked"]
 
@@ -309,7 +322,8 @@ def test_descriptor_text_stays_within_the_contract_limits(tmp_path: Path) -> Non
     _edit(folder / "manifest.json", lambda d: (_configuration(d), _runner(d), _adapter(d)))
     _edit(folder / "run-manifest.json", _world)
     descriptor = _run(folder, tmp_path)["descriptor"]
-    assert len(descriptor["details_copy"]) <= 1000
+    assert "details_copy" not in descriptor
+    assert all(len(row["detail"]) <= 280 for row in base.facts_of({"descriptor": descriptor}))
     assert all(len(item["text"]) <= 280 for item in descriptor["findings"])
 
 
@@ -407,4 +421,5 @@ def test_request_with_one_side_of_a_pin_missing_is_not_checked(tmp_path: Path) -
     document = json.loads(out.read_text(encoding="utf-8"))
     pins = _check(document, "pins")
     assert pins["success"] is True
-    assert "Not checked: verifier" in document["descriptor"]["success_copy"]
+    for subject in ("verifier",):
+        assert _SUBJECT_LABEL[subject] in base.not_checked_labels(document)

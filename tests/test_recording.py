@@ -193,7 +193,7 @@ def test_a_nonexistent_media_directory_is_not_applicable(tmp_path: Path) -> None
     document = _run(folder, tmp_path, tmp_path / "nowhere")
     check = _check(document)
     assert check["applicable"] is False and check["findings"] == []
-    assert "media.json" in document["descriptor"]["success_copy"]
+    assert "media.json" in base.facts_text(document)
 
 
 def test_a_media_directory_without_media_json_is_not_applicable(tmp_path: Path) -> None:
@@ -223,10 +223,10 @@ def test_no_declared_limit_means_not_applicable_even_with_media(tmp_path: Path) 
     assert check["applicable"] is False
     assert check["findings"] == [] and "limits" not in check
     assert check["not_checked"] == []
-    # The truncated trial is completeness's, so the run has a finding and reads details_copy.
-    text = document["descriptor"]["details_copy"]
+    # The truncated trial is completeness's. Recording did not apply because there is no gap limit.
+    text = base.facts_text(document)
     assert "max_gap_seconds" in text and "no default" in text
-    assert "not recorded" not in text
+    assert "Recording of trial-" not in text
 
 
 def test_a_manifest_with_no_recording_declaration_at_all(tmp_path: Path) -> None:
@@ -333,7 +333,7 @@ def test_an_unusable_channel_declaration_is_not_used(bad: object, tmp_path: Path
 
 def test_the_summary_says_the_default_channels_were_used(tmp_path: Path) -> None:
     document, _ = _doctored(tmp_path)
-    text = document["descriptor"]["success_copy"]
+    text = base.facts_text(document)
     assert "/base_pose" in text and "/joint_states" in text and "default" in text
 
 
@@ -702,7 +702,7 @@ def test_a_recording_is_judged_only_when_its_file_is_present(tmp_path: Path) -> 
     assert completeness["percentage"] == pytest.approx(100 * 2 / 3)
     run = document["integrity"]["run"]
     assert (run["test_system_status"], run["conclusion"]) == ("ERROR", "INCONCLUSIVE")
-    assert "Not checked: recording of trial-03" in document["descriptor"]["details_copy"]
+    assert "Recording of trial-03" in base.not_checked_labels(document)
     _conforming_error(document)
 
 
@@ -717,10 +717,7 @@ def test_a_trial_media_json_does_not_list_is_not_recorded_and_completeness_stays
     assert _not_checked(check) == [("trial-03", "not-recorded")]
     assert _check(document, "completeness")["findings"] == []
     assert document["integrity"]["run"]["success"] is True
-    assert (
-        "Not checked: recording of trial-03 (not recorded)."
-        in (document["descriptor"]["success_copy"])
-    )
+    assert "Recording of trial-03" in base.not_checked_labels(document)
     assert base._validate(document) == []
 
 
@@ -805,15 +802,12 @@ def test_text_from_evidence_is_shown_escaped(tmp_path: Path) -> None:
 def test_the_descriptor_keeps_what_was_not_checked_when_the_summary_is_long(
     tmp_path: Path,
 ) -> None:
-    """The success copy is at most 400 characters. When the checks' sentences do not all fit, the
-    sentences that say a check passed give way; a note about what was not checked never does."""
+    """A not-checked recording is its own facts row, even when many other rows are present."""
     folder = _evidence(tmp_path)
     media = _media(tmp_path, folder, indexes=(1, 2))
     document = _run(folder, tmp_path, media)
-    copy = document["descriptor"]["success_copy"]
-    assert len(copy) <= 400
-    assert "Not checked: recording of trial-03" in copy
-    assert copy.startswith("Every planned trial has its observation file.")
+    assert "Recording of trial-03" in base.not_checked_labels(document)
+    assert base._validate(document) == []
 
 
 def test_the_command_line_takes_the_media_directory(tmp_path: Path) -> None:
@@ -1167,7 +1161,7 @@ def test_a_recording_that_is_a_link_out_of_the_media_directory_is_not_read(tmp_p
     assert "trial-01" not in {i["trial_id"] for i in _check(document)["findings"]}
     assert _not_checked(_check(document)) == [("trial-01", "not-present")]
     assert _completeness(document) == {"trial-01": "missing-recording"}
-    assert "trial-01 (not present)" in document["descriptor"]["details_copy"]
+    assert "Recording of trial-01" in base.not_checked_labels(document)
 
 
 @pytest.mark.parametrize("bad", [0, -1, -0.5, "0.1", True, None, float("nan"), float("inf")])
