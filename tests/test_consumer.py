@@ -201,6 +201,22 @@ def test_rejects_false_proof(artifacts, kind):
         run(artifacts)
 
 
+def test_rejects_a_report_with_a_scenario_card(artifacts):
+    # Reports Action v4 (capability-verifier v4) adds no Scenario card unless one is declared.
+    root, plan, report = artifacts
+    report["source_bundle"]["results"] = [
+        {"evaluator_results": [{"evaluator": {"id": "livingproof-scenario", "kind": "scenario"}}]}
+    ]
+    with pytest.raises(ValueError, match="Scenario card"):
+        run((root, plan, report))
+
+
+def test_accepts_results_with_no_scenario_card(artifacts):
+    root, plan, report = artifacts
+    report["source_bundle"]["results"] = [{"evaluator_results": []}]
+    assert run((root, plan, report))["version"] == RESULT_VERSION
+
+
 def test_rejects_a_report_that_does_not_name_run_integrity(artifacts):
     (artifacts[0] / "unitree-g1-stock-mujoco-hallway/stock/report.html").write_text("<h1>x</h1>")
     with pytest.raises(ValueError):
