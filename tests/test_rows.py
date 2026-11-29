@@ -344,6 +344,27 @@ def test_a_declared_stop_reason_list_is_not_marked_default(
         assert row["detail"].startswith("time-limit, mission-done, left-world")
 
 
+def test_an_empty_allowed_list_does_not_leave_a_leading_period() -> None:
+    """If judge strips the list down to nothing, the detail must still read cleanly."""
+    row = rows.stop_reasons_setting([], default=True)
+    assert row["detail"] == "simulation-broken is never allowed."
+    assert not row["detail"].startswith(".")
+
+
+def test_a_plan_that_only_allows_simulation_broken_has_a_clean_stop_reasons_detail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def only_broken(request: dict) -> None:
+        request["integrity"]["evidence"]["termination"]["allowed_stop_reasons"] = [
+            "simulation-broken"
+        ]
+
+    found, _ = _example("termination/clean", tmp_path, monkeypatch, only_broken)
+    (row,) = [item for item in found if item["label"] == "Stop reasons allowed"]
+    assert row["detail"] == "simulation-broken is never allowed."
+    assert not row["detail"].startswith(".")
+
+
 def test_the_gap_is_a_setting_only_when_the_recording_check_used_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
