@@ -217,7 +217,9 @@ def test_rejects_a_commit_that_is_not_a_full_sha(artifacts, commit):
 
 
 WORKFLOW = (ROOT / ".github/workflows/verify.yml").read_text()
-ACTION_SHA = "5ae0af9a34f13f1d4f190fec07c9cd659eda4333"
+# The released report.yml, pinned by full SHA with its release tag as the comment. Renovate
+# bumps both together; test_reports_section checks that every Reports Action pin agrees.
+REPORT_PIN = re.compile(r"report\.yml@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)\s*$", re.MULTILINE)
 
 
 def job(name):
@@ -227,7 +229,10 @@ def job(name):
 
 def check_report_pin(smoke):
     """Fail unless the smoke job calls the released report.yml pinned by SHA and tag."""
-    assert f"report.yml@{ACTION_SHA} # v3.13.0" in smoke
+    uses = re.findall(r"^\s*uses: (.*)$", smoke, flags=re.MULTILINE)
+    assert len(uses) == 1
+    assert uses[0].startswith("Living-Proof-Labs/verification-reports-action/.github/workflows/")
+    assert REPORT_PIN.search(uses[0]), uses[0]
 
 
 def test_smoke_job_uses_the_released_workflow_pinned_by_sha():
