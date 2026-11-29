@@ -57,8 +57,9 @@ def _names() -> list[str]:
 def test_the_contract_is_pinned_at_v1_12_0() -> None:
     text = (base.ROOT / "tools" / "fetch_contract.py").read_text(encoding="utf-8")
     assert 'TAG = "v1.12.0"' in text
-    described = (KIT / "schema" / "evaluator-result.schema.json").read_text(encoding="utf-8")
-    assert "livingproof-evaluator-result/1.2.0" in described
+    descriptor = _load(KIT / "schema" / "descriptor.schema.json")
+    assert "facts" in descriptor["properties"]
+    assert descriptor["properties"]["facts"]["maxItems"] == 50
 
 
 def test_nothing_applicable_gives_the_published_inconclusive_run(tmp_path: Path) -> None:
