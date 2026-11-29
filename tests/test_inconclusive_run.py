@@ -1,9 +1,9 @@
 """A run where no check applies is INCONCLUSIVE at result format 1.2.0 (#28).
 
-livingproof-evaluator v1.4.0 (issue #38): when every reported check is not applicable the run is
+livingproof-evaluator v1.12.0 (issue #38): when every reported check is not applicable the run is
 ``INCONCLUSIVE`` (status and conclusion), ``success`` false, with no ``percentage``. A run with
 any applicable check reads as before: COMPLETED, or ERROR with conclusion INCONCLUSIVE. Every
-document is validated against the v1.4.0 schema and checks, and against the kit's example.
+document is validated against the v1.12.0 schema and checks, and against the kit's example.
 """
 
 from __future__ import annotations
@@ -27,8 +27,9 @@ def _load(path: Path) -> dict:
 
 def _run(name: str, tmp_path: Path) -> dict:
     out = tmp_path / (name.replace("/", "_") + ".json")
-    assert evaluate(EXAMPLES / name / "request.json", out) == 0
-    return _load(out)
+    with base.watching_rows() as load:
+        assert evaluate(EXAMPLES / name / "request.json", out) == 0
+        return load(out)
 
 
 def _no_pins_to_compare(name: str) -> dict:
@@ -42,8 +43,9 @@ def _run_request(request: dict, tmp_path: Path) -> dict:
     source = tmp_path / "request.json"
     source.write_text(json.dumps(request), encoding="utf-8")
     out = tmp_path / "result.json"
-    assert evaluate(source, out) == 0
-    return _load(out)
+    with base.watching_rows() as load:
+        assert evaluate(source, out) == 0
+        return load(out)
 
 
 def _names() -> list[str]:
@@ -54,11 +56,12 @@ def _names() -> list[str]:
     )
 
 
-def test_the_contract_is_pinned_at_v1_4_0() -> None:
+def test_the_contract_is_pinned_at_v1_12_0() -> None:
     text = (base.ROOT / "tools" / "fetch_contract.py").read_text(encoding="utf-8")
-    assert 'TAG = "v1.4.0"' in text
-    described = (KIT / "schema" / "evaluator-result.schema.json").read_text(encoding="utf-8")
-    assert "livingproof-evaluator-result/1.2.0" in described
+    assert 'TAG = "v1.12.0"' in text
+    descriptor = _load(KIT / "schema" / "descriptor.schema.json")
+    assert "facts" in descriptor["properties"]
+    assert descriptor["properties"]["facts"]["maxItems"] == 50
 
 
 def test_nothing_applicable_gives_the_published_inconclusive_run(tmp_path: Path) -> None:
@@ -74,7 +77,9 @@ def test_nothing_applicable_gives_the_published_inconclusive_run(tmp_path: Path)
     assert not any(check["applicable"] for check in document["integrity"]["checks"])
     assert document["integrity"]["trials"] == expected["trials"]
     assert document["descriptor"]["findings"] == []
-    assert "not graded" in document["descriptor"]["details_copy"]
+    assert "details_copy" not in document["descriptor"]
+    assert base.not_checked_labels(document)
+    assert {row["state"] for row in base.facts_of(document)} <= {"not_checked", "setting"}
     assert base._validate(document) == []
 
 

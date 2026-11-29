@@ -7,9 +7,18 @@ the livingproof-evaluator v1.1.0 conformance kit.
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
+
+from livingproof_evaluator_run import rows
+
+_writer = importlib.import_module("livingproof_evaluator_run.evaluate")
+_ROWS: dict[int, list[dict]] = {}
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "completeness"
@@ -35,6 +44,55 @@ def _validate(document: dict) -> list[str]:
     from validate_contract import validate_document
 
     return validate_document(document)
+
+
+@contextmanager
+def watching_rows() -> Iterator[Callable[[Path], dict]]:
+    """Load a result written inside the block, bound to the rows collect() built for it."""
+    seen: dict[str, Any] = {}
+    real = _writer._write_result
+
+    def spy(out: Path, **kwargs: Any) -> int:
+        seen["reports"] = kwargs["reports"]
+        return real(out, **kwargs)
+
+    _writer._write_result = spy  # type: ignore[method-assign]
+    try:
+
+        def load(out: Path) -> dict:
+            document = json.loads(out.read_text(encoding="utf-8"))
+            reports = seen.get("reports")
+            if reports is not None:
+                _ROWS[id(document)] = rows.collect(reports)
+            return document
+
+        yield load
+    finally:
+        _writer._write_result = real  # type: ignore[method-assign]
+
+
+def facts_of(source: dict | list) -> list[dict]:
+    """Collected rows for a result, whether or not they were written as descriptor.facts."""
+    if isinstance(source, list):
+        return list(source)
+    bound = _ROWS.get(id(source))
+    if bound is not None:
+        return list(bound)
+    return list((source.get("descriptor") or {}).get("facts") or [])
+
+
+def facts_text(document: dict) -> str:
+    """Labels, details and a Default marker, for tests that used to read the card prose."""
+    parts: list[str] = []
+    for row in facts_of(document):
+        parts.append(f"{row.get('label', '')} {row.get('detail', '')}")
+        if row.get("default") is True:
+            parts.append("default")
+    return " ".join(parts)
+
+
+def not_checked_labels(document: dict) -> list[str]:
+    return [row["label"] for row in facts_of(document) if row["state"] == "not_checked"]
 
 
 def test_good_fixture_completes_with_a_conforming_result(tmp_path: Path) -> None:

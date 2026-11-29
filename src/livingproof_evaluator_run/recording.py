@@ -153,6 +153,10 @@ class Outcome:
     version: str = RECORDING_VERSION
     # Every trial not judged, as the contract's ``not_checked`` items. None at 1.0.0.
     not_checked: list[dict] | None = None
+    # The channels the check required, and whether the evaluator chose them because the plan
+    # declared none (the same decision that adds the "required channels are the default" note).
+    required_channels: list[str] | None = None
+    channels_are_default: bool = False
 
     @property
     def percentage(self) -> float:
@@ -440,6 +444,7 @@ def from_request(integrity: dict, version: str = RECORDING_VERSION) -> Outcome:
             )
         )
     outcome = judge(channels, limit, trials, version)
+    outcome.required_channels = list(channels)
     if not outcome.applicable:
         return _not_applicable("no recording is present to judge", version, unjudged(set()))
     outcome.not_checked = None if version == "1.0.0" else unjudged({t.id for t in trials})
@@ -766,6 +771,7 @@ def from_evidence(
         declared = _dig(manifest, "lock", "content", "plan", RECORDING_ID, "required_channels")
         channels = usable_channels(declared)
     notes: list[str] = []
+    default_channels = channels is None
     if channels is None:
         why = "the plan declares none" if declared is None else "the plan's list is not usable"
         channels = list(DEFAULT_REQUIRED_CHANNELS)
@@ -810,6 +816,8 @@ def from_evidence(
     if old and skipped:
         notes.append(f"Not checked: recording of {listed_ids(skipped)} (no file to read).")
     outcome = judge(channels, limit, trials, version, truncation_once=old)
+    outcome.required_channels = list(channels)
+    outcome.channels_are_default = default_channels
     if outcome.applicable and not old:
         _add_robot(outcome, read, limit, results, {t.id for t in trials}, version)
     if not outcome.applicable:

@@ -31,14 +31,17 @@ def _cli(folder: Path, tmp_path: Path) -> tuple[int, Path]:
 def test_recorded_value_is_shown_escaped_and_still_a_finding(tmp_path: Path, bad: str) -> None:
     folder = _copy(tmp_path)
     _edit(folder / "run-manifest.json", lambda d: d["world"].update(sha256=bad))
-    code, out = _cli(folder, tmp_path)
-    assert code == 0
-    document = json.loads(out.read_text(encoding="utf-8"))
+    out = tmp_path / "result.json"
+    with base.watching_rows() as load:
+        code = main([str(folder / "manifest.json"), "--out", str(out)])
+        assert code == 0
+        document = load(out)
     (finding,) = _check(document, "pins")["findings"]
     assert finding["subject"] == "world"
     assert is_plain(finding["summary"])
     assert all(is_plain(item["text"]) for item in document["descriptor"]["findings"])
-    assert is_plain(document["descriptor"]["details_copy"])
+    for row in base.facts_of(document):
+        assert is_plain(row["label"]) and is_plain(row["detail"])
     # The reader sees what was recorded, not a blank.
     assert escape(bad) in finding["summary"]
     assert base._validate(document) == []

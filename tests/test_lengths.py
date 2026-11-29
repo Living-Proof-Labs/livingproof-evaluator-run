@@ -154,7 +154,8 @@ def test_at_or_below_the_cap_no_overflow_note_is_added(tmp_path: Path, count: in
     shown = document["descriptor"]["findings"]
     assert len(shown) == count
     assert all("trial" in item for item in shown)
-    assert "more finding" not in document["descriptor"]["details_copy"]
+    assert "details_copy" not in document["descriptor"]
+    assert "more finding" not in " ".join(item.get("text", "") for item in shown)
     assert base._validate(document) == []
 
 
@@ -170,10 +171,7 @@ def test_past_the_cap_adds_an_and_n_more_note(tmp_path: Path, count: int) -> Non
     dropped = count - (MAX_FINDINGS - 1)
     expected_note = f"And {dropped} more findings (showing {MAX_FINDINGS - 1} of {count})."
     assert shown[-1] == {"text": expected_note}
-    # The overflow note is followed by any "Not checked" notes from other checks.
-    details = document["descriptor"]["details_copy"]
-    assert expected_note in details
-    assert len(details) <= 1000
+    assert "details_copy" not in document["descriptor"]
     assert base._validate(document) == []
 
 
@@ -185,17 +183,16 @@ def test_overflow_note_keeps_pins_not_checked_note_within_details_limit(tmp_path
     source = tmp_path / "request.json"
     source.write_text(json.dumps(request), encoding="utf-8")
     out = tmp_path / "result.json"
-    assert main([str(source), "--out", str(out)]) == 0
-    document = json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert main([str(source), "--out", str(out)]) == 0
+        document = load(out)
     # 50 completeness + 5 pins (4 differing; verifier not checked) = 54 findings.
     shown = document["descriptor"]["findings"]
     assert len(shown) == MAX_FINDINGS
     expected_note = "And 5 more findings (showing 49 of 54)."
     assert shown[-1] == {"text": expected_note}
-    details = document["descriptor"]["details_copy"]
-    assert expected_note in details
-    assert "Not checked: verifier." in details
-    assert len(details) <= 1000
+    assert "details_copy" not in document["descriptor"]
+    assert "Verifier" in base.not_checked_labels(document)
     assert base._validate(document) == []
 
 

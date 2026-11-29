@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 import test_completeness as base
-from test_pins import GOOD, ZERO, _check, _copy, _edit, _run, _world
+from test_pins import _SUBJECT_LABEL, GOOD, ZERO, _check, _copy, _edit, _run, _world
 
 WORLD = json.loads((GOOD / "run-manifest.json").read_text())["world"]["sha256"]
 
@@ -34,7 +34,8 @@ def test_unreadable_run_manifest_leaves_world_not_checked(tmp_path: Path, conten
     document, pins = _result(folder, tmp_path)
     assert pins["success"] is True
     assert pins["findings"] == []
-    assert "Not checked: specs, verifier, world" in document["descriptor"]["success_copy"]
+    for subject in ("specs", "verifier", "world"):
+        assert _SUBJECT_LABEL[subject] in base.not_checked_labels(document)
     assert base._validate(document) == []
 
 
@@ -43,7 +44,7 @@ def test_run_manifest_world_that_is_not_an_object_is_not_checked(tmp_path: Path)
     _edit(folder / "run-manifest.json", lambda d: d.update(world="abc"))
     document, pins = _result(folder, tmp_path)
     assert pins["findings"] == []
-    assert "world" in document["descriptor"]["success_copy"].split("Not checked")[1]
+    assert _SUBJECT_LABEL["world"] in base.not_checked_labels(document)
 
 
 def test_missing_run_id_never_pairs_the_run_manifest(tmp_path: Path) -> None:
@@ -61,7 +62,8 @@ def test_a_recorded_digest_that_is_not_text_is_not_checked(tmp_path: Path, value
     _edit(folder / "run-manifest.json", lambda d: d["world"].update(sha256=value))
     document, pins = _result(folder, tmp_path)
     assert pins["findings"] == []
-    assert "Not checked: specs, verifier, world" in document["descriptor"]["success_copy"]
+    for subject in ("specs", "verifier", "world"):
+        assert _SUBJECT_LABEL[subject] in base.not_checked_labels(document)
 
 
 def test_legacy_lock_world_digest_is_used_when_sources_are_absent(tmp_path: Path) -> None:
@@ -171,8 +173,8 @@ def test_a_check_that_compared_nothing_says_what_was_not_checked(tmp_path: Path)
     assert pins["applicable"] is False
     assert "percentage" not in pins
     assert pins["findings"] == []
-    copy = document["descriptor"]["success_copy"]
-    assert "Not checked: specs, runner, verifier, world, configuration" in copy
+    for subject in ("specs", "runner", "verifier", "world", "configuration"):
+        assert _SUBJECT_LABEL[subject] in base.not_checked_labels(document)
     assert {i["reason"] for i in pins["not_checked"]} == {"not-declared"}
     assert len(pins["not_checked"]) == 5
     assert document["integrity"]["run"]["percentage"] == 100

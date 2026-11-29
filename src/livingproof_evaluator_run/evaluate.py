@@ -15,6 +15,7 @@ from livingproof_evaluator_run import (
     pins,
     plan_conformance,
     recording,
+    rows,
     termination,
 )
 from livingproof_evaluator_run.plain import (
@@ -52,6 +53,11 @@ class Report:
     # What the check left out, as short names for the descriptor's one "Not checked" sentence.
     unchecked: list[str] = field(default_factory=list)
     shown: list[dict] = field(default_factory=list)
+    # The settings this check judged with, as rows (see ``rows``), when it applied.
+    settings: list[dict] = field(default_factory=list)
+    # The passed-row detail when it should differ from success_copy (the recordings
+    # row omits the gap, which has its own settings row). None means use success_copy.
+    pass_detail: str | None = None
 
 
 def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None) -> int:
@@ -362,12 +368,48 @@ def _pins(outcome: pins.PinsOutcome | None) -> Report:
         check["not_checked"] = outcome.not_checked
     success = None
     if not findings:
-        matched = ", ".join(outcome.matched) or "nothing"
-        success = f"Matched the verification lock: {matched}."
+        success = _matched_lock_sentence(outcome.matched)
     shown = [
         {"text": _clip(item["summary"], 280), "severity": "Needs attention"} for item in findings
     ]
     return Report(check, success_copy=success, unchecked=unchecked, shown=shown)
+
+
+def _matched_lock_sentence(matched: list[str]) -> str:
+    """A pins pass line that states which subjects matched, as a current state."""
+    if not matched:
+        return "Nothing matched the verification lock."
+    names: list[str] = []
+    plural = False
+    for index, subject in enumerate(matched):
+        name, is_plural = _pass_name(subject, first=index == 0)
+        names.append(name)
+        plural = plural or is_plural
+    if len(names) == 1:
+        verb = "match" if plural else "matches"
+        return f"{names[0]} {verb} the verification lock."
+    if len(names) == 2:
+        return f"{names[0]} and {names[1]} match the verification lock."
+    return f"{', '.join(names[:-1])} and {names[-1]} match the verification lock."
+
+
+def _pass_name(subject: str, *, first: bool) -> tuple[str, bool]:
+    """The wording and whether it takes a plural verb, for one pins subject.
+
+    The pins check label says "settings", so the pass sentence uses that word
+    for the configuration subject, as a plural, rather than "configuration".
+    """
+    if subject == "configuration":
+        name = "Settings" if first else "settings"
+        return name, True
+    if subject in rows.SUBJECTS:
+        label, _phrase, pronoun = rows.SUBJECTS[subject]
+        name = label if first else label[:1].lower() + label[1:]
+        return name, pronoun == "they"
+    name = subject.replace("-", " ")
+    if first:
+        name = name[:1].upper() + name[1:]
+    return name, False
 
 
 def _words(subject: str) -> str:
@@ -441,7 +483,12 @@ def _termination(outcome: termination.Outcome) -> Report:
     success = None
     if outcome.applicable and not outcome.findings:
         success = "Every trial that ended on its own stopped for a reason the plan allows."
-    return Report(check, success_copy=success, notes=outcome.notes, shown=shown)
+    settings = []
+    if outcome.applicable and outcome.allowed is not None:
+        settings.append(
+            rows.stop_reasons_setting(outcome.allowed, default=outcome.allowed_is_default)
+        )
+    return Report(check, success_copy=success, notes=outcome.notes, shown=shown, settings=settings)
 
 
 def _recording(outcome: recording.Outcome) -> Report:
@@ -477,13 +524,32 @@ def _recording(outcome: recording.Outcome) -> Report:
         for item in outcome.findings
     ]
     success = None
+    passed = None
     if outcome.applicable and not outcome.findings:
         gap = outcome.limits["max_gap_seconds"]
         success = (
             "Every recording read is a usable MCAP file that matches media.json,"
             f" with no gap over {gap} s."
         )
-    return Report(check, success_copy=success, notes=notes, shown=shown)
+        # The gap is a settings row; the passed row does not repeat it.
+        passed = rows.RECORDINGS_PASSED
+    settings = []
+    if outcome.applicable and outcome.limits is not None:
+        if outcome.required_channels:
+            settings.append(
+                rows.channels_setting(
+                    outcome.required_channels, default=outcome.channels_are_default
+                )
+            )
+        settings.append(rows.gap_setting(outcome.limits["max_gap_seconds"]))
+    return Report(
+        check,
+        success_copy=success,
+        notes=notes,
+        shown=shown,
+        settings=settings,
+        pass_detail=passed,
+    )
 
 
 _ESCAPE = re.compile(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})")
@@ -543,11 +609,6 @@ def _write_result(
         "icon": ICON,
         "icon_accessible_name": DISPLAY_NAME,
     }
-    notes = " ".join(note for report in reports for note in report.notes)
-    unchecked = [name for report in reports for name in report.unchecked]
-    if unchecked:
-        # One sentence, so what the checks left out costs the 400-character card the least.
-        notes = " ".join(part for part in (notes, f"Not checked: {', '.join(unchecked)}.") if part)
     # Text copied out of evidence is escaped, so the descriptor matches the contract's
     # plain-text pattern whatever the evidence holds.
     # They are also cut to the contract's lengths on whole escape boundaries. The check's
@@ -562,7 +623,6 @@ def _write_result(
         for report in reports
         for item in report.shown
     ]
-    overflow_note = ""
     if len(all_shown) > MAX_FINDINGS:
         keep = MAX_FINDINGS - 1
         dropped = len(all_shown) - keep
@@ -571,51 +631,16 @@ def _write_result(
         shown = [*all_shown[:keep], {"text": overflow_note}]
     else:
         shown = all_shown
+    # The rows now carry the checks, the not-checked reasons and the settings, so
+    # details_copy must not repeat that prose. success_copy keeps only the check
+    # sentences, as a fallback for a reporter that does not yet render facts.
     if not applicable:
-        details = "No check applied to this run, so run integrity is not graded."
-        descriptor["details_copy"] = _clip(
-            " ".join(part for part in (details, notes) if part),
-            DESCRIPTOR_LIMITS["details_copy"],
-        )
         descriptor["findings"] = []
     elif success:
-        # success_copy is at most 400 characters. "Stop reasons" notes are dropped
-        # first when that summary is tight, then a check-passed sentence is dropped
-        # last-check-first, before a "Not checked" note is ever cut. The report
-        # shows details_copy whenever it is present, and only falls back to
-        # success_copy when details_copy is empty (livingproof-evaluator-run#70),
-        # so the full card text (a sentence for every check, plus the notes,
-        # including stop reasons) is written to details_copy, up to 1000
-        # characters, after the 400-character summary is packed.
         all_parts = [report.success_copy for report in reports if report.success_copy]
-        raw_notes = [note for report in reports for note in report.notes]
-        if unchecked:
-            raw_notes.append(f"Not checked: {', '.join(unchecked)}.")
-        parts = list(all_parts)
-        stop, kept = [], []
-        for note in raw_notes:
-            (stop if note.startswith("Stop reasons:") else kept).append(note)
-
-        def packed(pass_parts: list[str], extra: list[str]) -> str:
-            return " ".join([*pass_parts, *extra])
-
-        tail = [*stop, *kept]
-        while stop and len(packed(parts, tail)) > 400:
-            stop.pop()
-            tail = [*stop, *kept, "More notes."]
-        while parts and len(packed(parts, tail)) > 400:
-            parts.pop()
-        descriptor["success_copy"] = _clip(packed(parts, tail), 400)
-        details = " ".join(part for part in (*all_parts, *raw_notes) if part)
-        if details:
-            descriptor["details_copy"] = _clip(details, DESCRIPTOR_LIMITS["details_copy"])
+        if all_parts:
+            descriptor["success_copy"] = _clip(" ".join(all_parts), 400)
     else:
-        kept = all_shown[: MAX_FINDINGS - 1] if overflow_note else shown
-        problems = " ".join(item["text"] for item in kept)
-        tail = " ".join(part for part in (overflow_note, notes) if part)
-        room = max(0, DESCRIPTOR_LIMITS["details_copy"] - (len(tail) + 1 if tail else 0))
-        text = _clip(problems, room)
-        descriptor["details_copy"] = f"{text} {tail}" if text and tail else (tail or text)
         descriptor["findings"] = shown
     now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     document = {
@@ -634,6 +659,18 @@ def _write_result(
         "integrity": {"run": run, "trials": trials, "checks": checks},
         "descriptor": descriptor,
     }
+    # Cap at 50 (failed first) and validate before any future emit. A list that
+    # would overflow descriptor.facts is rejected rather than written.
+    # Do not write descriptor.facts until a reports-action release accepts
+    # livingproof-evaluator v1.12.0; today's Action refuses the extra field.
+    facts = rows.collect(reports)
+    malformed = rows.validate(facts)
+    if malformed:
+        print(
+            f"livingproof-evaluator-run: rows {malformed[0]}; no result written",
+            file=sys.stderr,
+        )
+        return 1
     refused = _refused(descriptor)
     if refused:
         # Never write a result the contract would reject and report success.
@@ -658,7 +695,7 @@ def _refused(descriptor: dict) -> str | None:
     if len(findings) > MAX_FINDINGS:
         return f"has {len(findings)} findings, more than {MAX_FINDINGS}"
     for key, value in descriptor.items():
-        if key not in ("icon", "findings"):
+        if key not in ("icon", "findings", "facts"):
             reason = _text_problem(key, value, DESCRIPTOR_LIMITS)
             if reason:
                 return reason

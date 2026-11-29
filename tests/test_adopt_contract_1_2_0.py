@@ -56,9 +56,9 @@ def _ids(check: dict) -> list[tuple[str, str]]:
 # The contract that is checked out, and the versions we claim.
 
 
-def test_the_contract_is_pinned_at_v1_4_0() -> None:
+def test_the_contract_is_pinned_at_v1_12_0() -> None:
     text = (ROOT / "tools" / "fetch_contract.py").read_text(encoding="utf-8")
-    assert 'TAG = "v1.4.0"' in text
+    assert 'TAG = "v1.12.0"' in text
     assert "v1.1.0" not in text
 
 
