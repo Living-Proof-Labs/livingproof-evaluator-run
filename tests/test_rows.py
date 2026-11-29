@@ -544,3 +544,51 @@ def test_validate_rejects_more_than_fifty_rows() -> None:
     good = {"state": "passed", "label": "A", "detail": "B"}
     assert rows.validate([good] * 50) == []
     assert rows.validate([good] * 51)
+
+
+def test_forty_nine_fifty_one_sixty_failed_and_one_hundred_rows_follow_the_caps() -> None:
+    """49 stays in full; 51 and 100 become 50 with an accurate More rows count.
+
+    More than 50 failed rows are summarised by the 40-failed cap (39 findings
+    plus a More findings row), so the list never exceeds 50 and the first 39
+    findings stay in order. The 50-row cap is not what drops them.
+    """
+    forty_nine = rows.collect(
+        [_failing(10), *_passing(14), _not_checked_items(10), _settings_on_a_pass(13)]
+    )
+    assert len(forty_nine) == 49
+    assert "More rows" not in [row["label"] for row in forty_nine]
+    assert "More findings" not in [row["label"] for row in forty_nine]
+    assert rows.validate(forty_nine) == []
+
+    # 20 failed + 14 passed + 1 recording pass + 10 not-checked items + 1
+    # not-checked pins check + 5 settings = 51.
+    fifty_one = rows.collect(
+        [_failing(20), *_passing(14), _not_checked_items(10), _settings_on_a_pass(5)]
+    )
+    assert len(fifty_one) == 50
+    assert fifty_one[-1]["label"] == "More rows"
+    assert fifty_one[-1]["detail"] == "And 2 more (showing 49 of 51)."
+    assert rows.validate(fifty_one) == []
+
+    sixty_failed = rows.collect([_failing(60)])
+    assert len(sixty_failed) == 40
+    assert all(row["state"] == "failed" for row in sixty_failed)
+    assert sixty_failed[-1]["label"] == "More findings"
+    assert sixty_failed[-1]["detail"] == "And 21 more (showing 39)."
+    assert "More rows" not in [row["label"] for row in sixty_failed]
+    assert [row["detail"] for row in sixty_failed[:-1]] == [
+        f"Finding {index}." for index in range(39)
+    ]
+    assert rows.validate(sixty_failed) == []
+
+    # 20 failed + 30 passed + 1 recording pass + 20 not-checked items + 1
+    # not-checked pins check + 28 settings = 100.
+    hundred = rows.collect(
+        [_failing(20), *_passing(30), _not_checked_items(20), _settings_on_a_pass(28)]
+    )
+    assert len(hundred) == 50
+    assert [row["state"] for row in hundred[:20]] == ["failed"] * 20
+    assert hundred[-1]["label"] == "More rows"
+    assert hundred[-1]["detail"] == "And 51 more (showing 49 of 100)."
+    assert rows.validate(hundred) == []
