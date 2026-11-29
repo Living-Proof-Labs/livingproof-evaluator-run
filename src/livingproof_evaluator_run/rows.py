@@ -17,7 +17,10 @@ A row has no colour, icon or style field. How a state looks is the report's deci
 
 Rows come in the order the report should show them: failed checks, then passed checks, then
 every not-checked row (a check that did not apply, then each item a check left out), then the
-settings. Nothing that was not checked is ever a pass.
+settings. Nothing that was not checked is ever a pass. Failed rows are capped at 40 (the last
+of them is a summary). The contract allows at most 50 rows in all: any overflow is dropped
+from the back and replaced by one "More rows" summary, so failed rows are never dropped to
+make room for later ones.
 
 The contract has no field to carry rows yet (livingproof-evaluator#86), so the evaluator builds
 and validates them and the result document does not include them.
@@ -43,6 +46,8 @@ REQUIRED = ("state", "label", "detail")
 LIMITS = {"label": 80, "detail": 280}
 # The most failed rows kept for one run; the last of them says how many more there were.
 MAX_FAILED = 40
+# The contract's facts cap (livingproof-evaluator PR 89, to be released as v1.12.0).
+MAX_ROWS = 50
 
 CHECK_LABELS = {
     completeness.COMPLETENESS_ID: "Trial evidence is complete",
@@ -201,12 +206,27 @@ def collect(reports: list[Any]) -> list[dict[str, str | bool]]:
         keep = MAX_FAILED - 1
         more = row("failed", "More findings", f"And {len(failed) - keep} more (showing {keep}).")
         failed = [*failed[:keep], more]
-    return [*failed, *passed, *unchecked, *settings]
+    found = [*failed, *passed, *unchecked, *settings]
+    if len(found) <= MAX_ROWS:
+        return found
+    # Drop from the back (settings, then not_checked, then passed) so failed
+    # rows stay first. Keep 49 and add a summary whose state is the first
+    # dropped row, so the failed / passed / not_checked / setting order holds.
+    keep = MAX_ROWS - 1
+    dropped = found[keep:]
+    more = row(
+        str(dropped[0]["state"]),
+        "More rows",
+        f"And {len(dropped)} more (showing {keep} of {len(found)}).",
+    )
+    return [*found[:keep], more]
 
 
 def validate(found: list[Any]) -> list[str]:
     """What is wrong with the rows, as short sentences. Empty when they are all well formed."""
     problems: list[str] = []
+    if len(found) > MAX_ROWS:
+        problems.append(f"has {len(found)} rows, more than {MAX_ROWS}")
     for index, item in enumerate(found):
         where = f"rows[{index}]"
         if not isinstance(item, dict):
