@@ -31,6 +31,27 @@ ROW_LABELS = [
 ]
 
 
+def card_row(label, state="passed"):
+    """One Run Integrity card row as capability-report v3.27.0 renders it."""
+    words = {"passed": "Passed", "failed": "Failed"}[state]
+    return (
+        f"<li class='eval-check is-{state}'><span class='eval-check-icon' aria-hidden='true'>"
+        "<svg viewBox='0 0 16 16'></svg></span><div class='eval-check-body'>"
+        f"<p class='eval-check-title'><span class='eval-sr'>{words}: </span>{label}</p>"
+        "<p class='eval-check-detail'>ok.</p></div></li>"
+    )
+
+
+def page(labels):
+    """A report with the card's rows and the raw JSON viewer, which repeats every label."""
+    rows = "".join(card_row(label) for label in labels)
+    viewer = "".join(f"&quot;label&quot;: &quot;{label}&quot;,\n" for label in ROW_LABELS)
+    return (
+        f"<h1>Run Integrity</h1><ul class='eval-checklist'>{rows}</ul>"
+        f"<details class='raw-json'><pre>{viewer}</pre></details>"
+    )
+
+
 def _write(root, uri, data):
     path = root / uri
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,8 +105,7 @@ def artifacts(tmp_path):
             }
         }
     }
-    rows = "".join(f"<li>{label}</li>" for label in ROW_LABELS)
-    (evidence.parent / "report.html").write_text(f"<h1>Run Integrity</h1><ul>{rows}</ul>")
+    (evidence.parent / "report.html").write_text(page(ROW_LABELS))
     return tmp_path, plan, report
 
 
@@ -259,6 +279,24 @@ def test_rejects_a_result_without_its_rows(artifacts, kind):
         html = artifacts[0] / "unitree-g1-stock-mujoco-hallway/stock/report.html"
         html.write_text(html.read_text().replace(ROW_LABELS[-1], "Recordings"))
     with pytest.raises(ValueError):
+        run(artifacts)
+
+
+@pytest.mark.parametrize("kind", ["card-copy-removed", "not-a-card-row", "card-row-failed"])
+def test_rejects_a_row_missing_from_the_card_while_the_json_viewer_has_it(artifacts, kind):
+    """Only the card's li.eval-check row counts, not the raw JSON viewer's copy (#97)."""
+    label = ROW_LABELS[2]
+    html = artifacts[0] / "unitree-g1-stock-mujoco-hallway/stock/report.html"
+    text = html.read_text()
+    if kind == "card-copy-removed":
+        text = text.replace(card_row(label), "")
+    elif kind == "not-a-card-row":
+        text = text.replace(card_row(label), f"<li>{label}</li>")
+    else:
+        text = text.replace(card_row(label), card_row(label, "failed"))
+    assert f"&quot;{label}&quot;" in text
+    html.write_text(text)
+    with pytest.raises(ValueError, match="report omits the row"):
         run(artifacts)
 
 
