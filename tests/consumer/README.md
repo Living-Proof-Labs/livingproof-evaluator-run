@@ -1,7 +1,7 @@
 # Run Integrity-only smoke against the released Reports Action
 
-At the end of CI, Verify calls Reports Action v4.0.0
-(`ce268f5892e53b9f7b211bae3745efc2c2daf2bd`) with one caller declaration: Run Integrity
+At the end of CI, Verify calls Reports Action v4.1.1
+(`6a34189cbf6d785e0cae376a39b91ea202b5feb6`) with one caller declaration: Run Integrity
 at the exact commit under test. Then `smoke-proof` checks the result. The commit under test
 is the pull request head, or the merge-group or `main` commit.
 
@@ -12,7 +12,7 @@ no Action version is bumped.
 ## Input
 
 The one-trial stock G1 definition and lock come from the Action's own `tests/smoke/g1`
-at v4.0.0. The lock's legacy `evaluators` entry is removed because the Action ignores it.
+at v4.1.1. The lock's legacy `evaluators` entry is removed because the Action ignores it.
 Fixture definitions never run the evaluator loader, so this stage records one real pinned
 G1 simulation with MCAP. The robot, world, specs, runner, verifier and reporter pins are the Action's;
 `tests/test_consumer_lock_pins.py` fails if the verifier or reporter drifts from the pinned
@@ -31,7 +31,7 @@ the robot.
 - the report has exactly one integrity result, `livingproof-run-integrity`, no
   `integrity_not_run` entry (a skipped, failed or refused run is one), and no advisory result;
 - no result carries a Scenario evaluator result (no Scenario card): this run declares no
-  Scenario line, and from Reports Action v4.0.0 (capability-verifier v4) none is added;
+  Scenario line, and from Reports Action v4 (capability-verifier v4) none is added;
 - the result's `evaluator.version` is the version built from the tested commit;
 - the run completed with `success: true`, and the `completeness`, `pins`,
   `plan-conformance`, `termination` and `recording` checks all applied and passed, so the
