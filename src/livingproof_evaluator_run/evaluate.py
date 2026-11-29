@@ -394,7 +394,14 @@ def _matched_lock_sentence(matched: list[str]) -> str:
 
 
 def _pass_name(subject: str, *, first: bool) -> tuple[str, bool]:
-    """The wording and whether it takes a plural verb, for one pins subject."""
+    """The wording and whether it takes a plural verb, for one pins subject.
+
+    The pins check label says "settings", so the pass sentence uses that word
+    for the configuration subject, as a plural, rather than "configuration".
+    """
+    if subject == "configuration":
+        name = "Settings" if first else "settings"
+        return name, True
     if subject in rows.SUBJECTS:
         label, _phrase, pronoun = rows.SUBJECTS[subject]
         name = label if first else label[:1].lower() + label[1:]
