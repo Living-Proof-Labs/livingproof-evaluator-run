@@ -544,3 +544,77 @@ def test_validate_rejects_more_than_fifty_rows() -> None:
     good = {"state": "passed", "label": "A", "detail": "B"}
     assert rows.validate([good] * 50) == []
     assert rows.validate([good] * 51)
+
+
+def test_emitted_facts_with_many_not_checked_are_capped_at_fifty_and_pass_the_v1_12_0_validator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lots of not_checked plus failed rows must cap at 50 before they are emitted.
+
+    Vera found that collect could keep 40 failed rows and then an uncapped
+    not_checked list, which would overflow descriptor.facts (maxItems 50). The
+    emitted facts must have at most 50 entries, keep every failed row, and pass
+    the v1.12.0 strict validator.
+    """
+    seen = _capture(monkeypatch)
+    _g1(tmp_path, monkeypatch)
+    reports = seen["reports"]
+    completeness = reports[0]
+    completeness.check["success"] = False
+    completeness.shown = [{"text": f"Finding {index}."} for index in range(12)]
+    completeness.check["findings"] = [
+        {
+            "category": "missing-trial",
+            "classification": "test_system",
+            "summary": f"Finding {index}.",
+            "trial_id": f"trial-{index:02d}",
+        }
+        for index in range(12)
+    ]
+    recording = next(report for report in reports if report.check["id"] == "recording")
+    recording.check["not_checked"] = [
+        *(recording.check.get("not_checked") or []),
+        *[
+            {"trial_id": f"trial-extra-{index:02d}", "reason": "not-recorded"}
+            for index in range(60)
+        ],
+    ]
+    out = tmp_path / "capped.json"
+    first = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    assert (
+        writer._write_result(
+            out,
+            run_id=first["integrity"]["run"]["id"],
+            inputs=first["inputs"],
+            trials=first["integrity"]["trials"],
+            reports=reports,
+        )
+        == 0
+    )
+    document = json.loads(out.read_text(encoding="utf-8"))
+    facts = document["descriptor"]["facts"]
+    assert len(facts) <= 50
+    assert len(facts) == 50
+    assert [row["state"] for row in facts[:12]] == ["failed"] * 12
+    assert "More findings" not in [row["label"] for row in facts]
+    assert facts[-1]["label"] == "More rows"
+    assert any(row["state"] == "not_checked" for row in facts)
+    assert base._validate(document) == []
+
+
+def test_the_g1_run_emits_facts_and_drops_the_duplicate_details_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found, document = _g1(tmp_path, monkeypatch)
+    facts = document["descriptor"]["facts"]
+    assert facts == found
+    assert len(facts) == 10
+    assert facts[1]["label"] == "Runner, world and settings match the lock"
+    assert facts[1]["detail"] == ("Runner, world and configuration match the verification lock.")
+    details = document["descriptor"].get("details_copy", "")
+    assert "Stop reasons:" not in details
+    assert "Not checked:" not in details
+    assert "required channels are the default" not in details
+    assert "Matched the verification lock" not in details
+    assert "with no gap over 0.05 s" not in details
+    assert base._validate(document) == []
