@@ -39,8 +39,9 @@ def _run(tmp_path: Path, mutate=None, *, media: bool = True) -> dict:
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     out = tmp_path / "result.json"
     args = (manifest_path, out, work / "media") if media else (manifest_path, out)
-    assert evaluate_evidence(*args) == 0
-    document = json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert evaluate_evidence(*args) == 0
+        document = load(out)
     assert base._validate(document) == []
     return document
 
@@ -140,7 +141,8 @@ def test_a_check_that_was_not_applicable_gets_no_pass_sentence(tmp_path: Path) -
 
 
 def test_success_copy_holds_the_check_sentences_and_not_the_notes(tmp_path: Path) -> None:
-    descriptor = _run(tmp_path)["descriptor"]
+    document = _run(tmp_path)
+    descriptor = document["descriptor"]
     summary = descriptor["success_copy"]
     assert len(summary) <= 400
     assert "details_copy" not in descriptor
@@ -152,7 +154,9 @@ def test_success_copy_holds_the_check_sentences_and_not_the_notes(tmp_path: Path
     assert "Not checked:" not in summary
     # The recordings pass line without the gap lives on the facts row; success_copy
     # may still carry the check's own sentence, which names the gap.
-    usable = next(row for row in descriptor["facts"] if row["label"] == CHECK_LABEL["recording"])
+    usable = next(
+        row for row in base.facts_of(document) if row["label"] == CHECK_LABEL["recording"]
+    )
     assert "gap" not in usable["detail"]
 
 

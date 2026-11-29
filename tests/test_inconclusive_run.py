@@ -27,8 +27,9 @@ def _load(path: Path) -> dict:
 
 def _run(name: str, tmp_path: Path) -> dict:
     out = tmp_path / (name.replace("/", "_") + ".json")
-    assert evaluate(EXAMPLES / name / "request.json", out) == 0
-    return _load(out)
+    with base.watching_rows() as load:
+        assert evaluate(EXAMPLES / name / "request.json", out) == 0
+        return load(out)
 
 
 def _no_pins_to_compare(name: str) -> dict:
@@ -42,8 +43,9 @@ def _run_request(request: dict, tmp_path: Path) -> dict:
     source = tmp_path / "request.json"
     source.write_text(json.dumps(request), encoding="utf-8")
     out = tmp_path / "result.json"
-    assert evaluate(source, out) == 0
-    return _load(out)
+    with base.watching_rows() as load:
+        assert evaluate(source, out) == 0
+        return load(out)
 
 
 def _names() -> list[str]:

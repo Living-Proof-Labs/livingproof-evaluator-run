@@ -7,12 +7,13 @@ Not checked and Setting), a short plain ``label`` that leads the row, and a ``de
 An optional ``default`` field is true only on a setting row that uses a default; the value itself
 stays in ``detail``.
 
-The contract has no field to carry rows yet (livingproof-evaluator#86 is not released), so these
-tests read the rows the evaluator builds and not the result document.
+livingproof-evaluator v1.12.0 defines descriptor.facts, but this PR does not write them until a
+reports-action release accepts the field. These tests read the rows the evaluator builds.
 """
 
 from __future__ import annotations
 
+import copy
 import importlib
 import json
 from pathlib import Path
@@ -595,15 +596,16 @@ def test_forty_nine_fifty_one_sixty_failed_and_one_hundred_rows_follow_the_caps(
     assert rows.validate(hundred) == []
 
 
-def test_emitted_facts_with_many_not_checked_are_capped_at_fifty_and_pass_the_v1_12_0_validator(
+def test_collected_rows_with_many_not_checked_are_capped_at_fifty_and_pass_the_v1_12_0_validator(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Lots of not_checked plus failed rows must cap at 50 before they are emitted.
+    """Lots of not_checked plus failed rows must cap at 50 before they could be emitted.
 
     Vera found that collect could keep 40 failed rows and then an uncapped
     not_checked list, which would overflow descriptor.facts (maxItems 50). The
-    emitted facts must have at most 50 entries, keep every failed row, and pass
-    the v1.12.0 strict validator.
+    collected rows must have at most 50 entries, keep every failed row, and pass
+    the v1.12.0 strict validator. The written result must not contain
+    descriptor.facts until a reports-action release accepts them.
     """
     seen = _capture(monkeypatch)
     _g1(tmp_path, monkeypatch)
@@ -641,7 +643,8 @@ def test_emitted_facts_with_many_not_checked_are_capped_at_fifty_and_pass_the_v1
         == 0
     )
     document = json.loads(out.read_text(encoding="utf-8"))
-    facts = document["descriptor"]["facts"]
+    assert "facts" not in document["descriptor"]
+    facts = rows.collect(reports)
     assert len(facts) <= 50
     assert len(facts) == 50
     assert [row["state"] for row in facts[:12]] == ["failed"] * 12
@@ -649,17 +652,19 @@ def test_emitted_facts_with_many_not_checked_are_capped_at_fifty_and_pass_the_v1
     assert facts[-1]["label"] == "More rows"
     assert any(row["state"] == "not_checked" for row in facts)
     assert base._validate(document) == []
+    candidate = copy.deepcopy(document)
+    candidate["descriptor"]["facts"] = facts
+    assert base._validate(candidate) == []
 
 
-def test_the_g1_run_emits_facts_and_drops_the_duplicate_details_copy(
+def test_the_g1_run_builds_rows_and_drops_the_duplicate_details_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     found, document = _g1(tmp_path, monkeypatch)
-    facts = document["descriptor"]["facts"]
-    assert facts == found
-    assert len(facts) == 10
-    assert facts[1]["label"] == "Runner, world and settings match the lock"
-    assert facts[1]["detail"] == ("Runner, world and configuration match the verification lock.")
+    assert "facts" not in document["descriptor"]
+    assert len(found) == 10
+    assert found[1]["label"] == "Runner, world and settings match the lock"
+    assert found[1]["detail"] == ("Runner, world and configuration match the verification lock.")
     details = document["descriptor"].get("details_copy", "")
     assert "Stop reasons:" not in details
     assert "Not checked:" not in details
@@ -667,3 +672,6 @@ def test_the_g1_run_emits_facts_and_drops_the_duplicate_details_copy(
     assert "Matched the verification lock" not in details
     assert "with no gap over 0.05 s" not in details
     assert base._validate(document) == []
+    candidate = copy.deepcopy(document)
+    candidate["descriptor"]["facts"] = found
+    assert base._validate(candidate) == []

@@ -49,8 +49,9 @@ def _edit(path: Path, change) -> None:
 
 def _run(folder: Path, tmp_path: Path) -> dict:
     out = tmp_path / "result.json"
-    assert evaluate_evidence(folder / "manifest.json", out) == 0
-    return json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert evaluate_evidence(folder / "manifest.json", out) == 0
+        return load(out)
 
 
 def _check(document: dict, check_id: str) -> dict:
@@ -321,9 +322,10 @@ def test_descriptor_text_stays_within_the_contract_limits(tmp_path: Path) -> Non
     folder = _copy(tmp_path)
     _edit(folder / "manifest.json", lambda d: (_configuration(d), _runner(d), _adapter(d)))
     _edit(folder / "run-manifest.json", _world)
-    descriptor = _run(folder, tmp_path)["descriptor"]
+    document = _run(folder, tmp_path)
+    descriptor = document["descriptor"]
     assert "details_copy" not in descriptor
-    assert all(len(row["detail"]) <= 280 for row in base.facts_of({"descriptor": descriptor}))
+    assert all(len(row["detail"]) <= 280 for row in base.facts_of(document))
     assert all(len(item["text"]) <= 280 for item in descriptor["findings"])
 
 
@@ -335,8 +337,9 @@ def _example(name: str, tmp_path: Path) -> dict:
     source = tmp_path / "request.json"
     source.write_text((EXAMPLES / name / "request.json").read_text(), encoding="utf-8")
     out = tmp_path / "result.json"
-    assert main([str(source), "--out", str(out)]) == 0
-    return json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert main([str(source), "--out", str(out)]) == 0
+        return load(out)
 
 
 def _reference(name: str) -> dict:
@@ -417,8 +420,9 @@ def test_request_with_one_side_of_a_pin_missing_is_not_checked(tmp_path: Path) -
     source = tmp_path / "request.json"
     source.write_text(json.dumps(request), encoding="utf-8")
     out = tmp_path / "result.json"
-    assert main([str(source), "--out", str(out)]) == 0
-    document = json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert main([str(source), "--out", str(out)]) == 0
+        document = load(out)
     pins = _check(document, "pins")
     assert pins["success"] is True
     for subject in ("verifier",):

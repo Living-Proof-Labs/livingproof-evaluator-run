@@ -31,9 +31,11 @@ def _cli(folder: Path, tmp_path: Path) -> tuple[int, Path]:
 def test_recorded_value_is_shown_escaped_and_still_a_finding(tmp_path: Path, bad: str) -> None:
     folder = _copy(tmp_path)
     _edit(folder / "run-manifest.json", lambda d: d["world"].update(sha256=bad))
-    code, out = _cli(folder, tmp_path)
-    assert code == 0
-    document = json.loads(out.read_text(encoding="utf-8"))
+    out = tmp_path / "result.json"
+    with base.watching_rows() as load:
+        code = main([str(folder / "manifest.json"), "--out", str(out)])
+        assert code == 0
+        document = load(out)
     (finding,) = _check(document, "pins")["findings"]
     assert finding["subject"] == "world"
     assert is_plain(finding["summary"])

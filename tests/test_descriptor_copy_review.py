@@ -7,7 +7,6 @@ pass sentences stay on success_copy and the notes are not repeated as details_co
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 
@@ -27,8 +26,9 @@ def test_a_real_lock_run_without_media_keeps_the_termination_sentence(tmp_path: 
     folder = tmp_path / "evidence"
     shutil.copytree(PINS_GOOD, folder)
     out = tmp_path / "result.json"
-    assert evaluate_evidence(folder / "manifest.json", out, None) == 0
-    document = json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert evaluate_evidence(folder / "manifest.json", out, None) == 0
+        document = load(out)
     copy = document["descriptor"]["success_copy"]
     assert len(copy) <= 400
     assert PINS_SENTENCE in copy
@@ -47,8 +47,9 @@ def test_a_real_lock_run_with_media_but_no_gap_limit_keeps_the_pass_sentences(
     media = tmp_path / "media"
     shutil.copytree(REAL_MEDIA, media)
     out = tmp_path / "result.json"
-    assert evaluate_evidence(folder / "manifest.json", out, media) == 0
-    document = json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert evaluate_evidence(folder / "manifest.json", out, media) == 0
+        document = load(out)
     copy = document["descriptor"]["success_copy"]
     assert len(copy) <= 400
     assert PINS_SENTENCE in copy
@@ -74,8 +75,9 @@ def test_a_real_lock_run_without_media_still_carries_the_stop_reasons_note(
     folder = tmp_path / "evidence"
     shutil.copytree(PINS_GOOD, folder)
     out = tmp_path / "result.json"
-    assert evaluate_evidence(folder / "manifest.json", out, None) == 0
-    document = json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert evaluate_evidence(folder / "manifest.json", out, None) == 0
+        document = load(out)
     copy = document["descriptor"]["success_copy"]
     assert len(copy) <= 400
     assert TERMINATION_SENTENCE in copy
