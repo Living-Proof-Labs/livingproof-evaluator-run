@@ -7,8 +7,9 @@ Not checked and Setting), a short plain ``label`` that leads the row, and a ``de
 An optional ``default`` field is true only on a setting row that uses a default; the value itself
 stays in ``detail``.
 
-livingproof-evaluator v1.12.0 defines descriptor.facts, but this PR does not write them until a
-reports-action release accepts the field. These tests read the rows the evaluator builds.
+livingproof-evaluator v1.12.0 defines descriptor.facts. The released Reports Action (v4.1.1, with
+capability-verifier v4.2.1) accepts the field, so the evaluator writes the rows it builds there
+(livingproof-evaluator-run#88).
 """
 
 from __future__ import annotations
@@ -625,8 +626,8 @@ def test_collected_rows_with_many_not_checked_are_capped_at_fifty_and_pass_the_v
     Vera found that collect could keep 40 failed rows and then an uncapped
     not_checked list, which would overflow descriptor.facts (maxItems 50). The
     collected rows must have at most 50 entries, keep every failed row, and pass
-    the v1.12.0 strict validator. The written result must not contain
-    descriptor.facts until a reports-action release accepts them.
+    the v1.12.0 strict validator. The written result carries exactly those rows
+    as descriptor.facts.
     """
     seen = _capture(monkeypatch)
     _g1(tmp_path, monkeypatch)
@@ -664,8 +665,8 @@ def test_collected_rows_with_many_not_checked_are_capped_at_fifty_and_pass_the_v
         == 0
     )
     document = json.loads(out.read_text(encoding="utf-8"))
-    assert "facts" not in document["descriptor"]
     facts = rows.collect(reports)
+    assert document["descriptor"]["facts"] == facts
     assert len(facts) <= 50
     assert len(facts) == 50
     assert [row["state"] for row in facts[:12]] == ["failed"] * 12
@@ -682,7 +683,7 @@ def test_the_g1_run_builds_rows_and_drops_the_duplicate_details_copy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     found, document = _g1(tmp_path, monkeypatch)
-    assert "facts" not in document["descriptor"]
+    assert document["descriptor"]["facts"] == found
     assert len(found) == 10
     assert found[1]["label"] == "Runner, world and settings match the lock"
     assert found[1]["detail"] == ("Runner, world and settings match the verification lock.")
@@ -731,3 +732,17 @@ def test_the_pins_pass_detail_uses_settings_to_match_the_label(
         item for item in found if item["label"] == "Runner, world and settings match the lock"
     ]
     assert row["detail"] == "Runner, world and settings match the verification lock."
+
+
+@pytest.mark.parametrize("name", _names())
+def test_every_example_result_writes_its_rows_as_descriptor_facts(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The result carries the rows collect() built, unchanged, and still passes the contract."""
+    found, document = _example(name, tmp_path, monkeypatch)
+    if found:
+        assert document["descriptor"]["facts"] == found
+    else:
+        assert "facts" not in document["descriptor"]
+    assert len(document["descriptor"]["facts"]) <= rows.MAX_ROWS
+    assert base._validate(document) == []
