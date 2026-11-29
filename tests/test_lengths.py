@@ -183,8 +183,9 @@ def test_overflow_note_keeps_pins_not_checked_note_within_details_limit(tmp_path
     source = tmp_path / "request.json"
     source.write_text(json.dumps(request), encoding="utf-8")
     out = tmp_path / "result.json"
-    assert main([str(source), "--out", str(out)]) == 0
-    document = json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert main([str(source), "--out", str(out)]) == 0
+        document = load(out)
     # 50 completeness + 5 pins (4 differing; verifier not checked) = 54 findings.
     shown = document["descriptor"]["findings"]
     assert len(shown) == MAX_FINDINGS

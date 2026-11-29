@@ -54,8 +54,9 @@ def _edit(folder: Path, change) -> None:
 
 def _run(folder: Path, tmp_path: Path) -> dict:
     out = tmp_path / "result.json"
-    assert evaluate_evidence(folder / "manifest.json", out) == 0
-    return json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert evaluate_evidence(folder / "manifest.json", out) == 0
+        return load(out)
 
 
 def _checks(document: dict) -> list[dict]:
@@ -632,8 +633,9 @@ def _run_request(request: dict, tmp_path: Path) -> dict:
     source = tmp_path / "request.json"
     source.write_text(json.dumps(request), encoding="utf-8")
     out = tmp_path / "result.json"
-    assert evaluate(source, out) == 0
-    return json.loads(out.read_text(encoding="utf-8"))
+    with base.watching_rows() as load:
+        assert evaluate(source, out) == 0
+        return load(out)
 
 
 def _as_1_1_0(check: dict, request: dict) -> dict:
