@@ -33,7 +33,8 @@ evaluator.
 
 Each pull request's smoke proof also requires the Run Integrity rows: the result must
 carry `descriptor.facts` with a Passed row for each of the five checks, and the
-released report must show those rows.
+released report's Run Integrity card must show each of them as a Passed `li.eval-check`
+row. A label found only elsewhere on the page, such as the raw JSON viewer, does not count.
 
 ## Checks
 

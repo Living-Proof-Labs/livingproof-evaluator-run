@@ -3,9 +3,9 @@
 
 import argparse
 import hashlib
-import html as markup
 import json
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 REPOSITORY = "Living-Proof-Labs/livingproof-evaluator-run"
@@ -23,6 +23,85 @@ ROW_LABELS = {
     "termination": "Trials ended for allowed reasons",
     "recording": "Recordings are usable",
 }
+
+
+class CardRows(HTMLParser):
+    """The card's rows: each ``li.eval-check`` row's title and its state class.
+
+    The title is the text of ``p.eval-check-title`` without its screen-reader state words
+    (``span.eval-sr``) or its tag (``span.eval-check-tag``). Text anywhere else on the page,
+    such as the raw JSON viewer, is not a row.
+    """
+
+    SKIPPED = ("eval-sr", "eval-check-tag")
+    VOID = {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "source",
+        "wbr",
+    }
+
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self._row = None
+        self._title = None
+        self._skip = 0
+        self._depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.VOID:
+            return
+        classes = (dict(attrs).get("class") or "").split()
+        if self._row is None:
+            if tag == "li" and "eval-check" in classes:
+                self._row = {"classes": classes, "title": ""}
+                self._depth = 0
+            return
+        self._depth += 1
+        if self._skip:
+            self._skip += 1
+        elif self._title is not None and any(name in classes for name in self.SKIPPED):
+            self._skip = 1
+        elif tag == "p" and "eval-check-title" in classes:
+            self._title = self._depth
+
+    def handle_endtag(self, tag):
+        if self._row is None or tag in self.VOID:
+            return
+        if self._depth == 0:
+            self.rows.append(self._row)
+            self._row = None
+            return
+        if self._skip:
+            self._skip -= 1
+        elif self._title == self._depth:
+            self._title = None
+        self._depth -= 1
+
+    def handle_data(self, data):
+        if self._row is not None and self._title is not None and not self._skip:
+            self._row["title"] += data
+
+
+def card_rows(page):
+    """Card row titles mapped to their state, read from ``li.eval-check`` rows only."""
+    parser = CardRows()
+    parser.feed(page)
+    parser.close()
+    states = {}
+    for row in parser.rows:
+        state = next((name[3:] for name in row["classes"] if name.startswith("is-")), None)
+        states.setdefault(row["title"].strip(), state)
+    return states
 
 
 def require(condition, message):
@@ -104,9 +183,10 @@ def verify(plan_path, reports, commit, installed_version):
     require(html.is_file(), "missing user-facing report")
     page = html.read_text(encoding="utf-8")
     require("Run Integrity" in page, "report omits Run Integrity")
+    shown = card_rows(page)
     for name in CHECKS:
         label = ROW_LABELS[name]
-        require(markup.escape(label, quote=False) in page, f"report omits the row: {label}")
+        require(shown.get(label) == "passed", f"report omits the row: {label}")
     return {
         "commit": commit,
         "version": evaluator["version"],
