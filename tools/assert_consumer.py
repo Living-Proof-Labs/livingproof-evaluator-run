@@ -52,7 +52,15 @@ def verify(plan_path, reports, commit, installed_version):
     paths = list(reports.rglob("report.json"))
     require(len(paths) == 1, "expected exactly one collected report")
     path = paths[0]
-    assessment = json.loads(path.read_bytes())["source_bundle"]["assessment"]
+    bundle = json.loads(path.read_bytes())["source_bundle"]
+    assessment = bundle["assessment"]
+    scenario = [
+        item
+        for entry in bundle.get("results") or []
+        for item in entry.get("evaluator_results") or []
+        if (item.get("evaluator") or {}).get("kind") == "scenario"
+    ]
+    require(not scenario, "unexpected Scenario card: this run declares no Scenario line")
     require("integrity_not_run" not in assessment, "Run Integrity was not run or was refused")
     require(set(assessment.get("integrity_results") or {}) == {IDENTITY}, "wrong integrity results")
     require(not assessment.get("advisory_results"), "unexpected advisory result")
