@@ -31,6 +31,10 @@ The smoke grades the pinned Unitree G1 walk-hallway trial with this evaluator.
 A robot FAIL on that trial is the robot's result, not a failure of this
 evaluator.
 
+Each pull request's smoke proof also requires the Run Integrity rows: the result must
+carry `descriptor.facts` with a Passed row for each of the five checks, and the
+released report must show those rows.
+
 ## Checks
 
 - `completeness` 1.1.0: see above. It also reads `media.json` when `--media` is given: every
@@ -88,6 +92,11 @@ maximum length also exits 1 with nothing written. The descriptor holds at most 5
 findings; when more than 50 are reported, it shows the first 49 and adds a 50th note
 (`And N more findings (showing 49 of M).`) in both the summary findings and
 `details_copy`, while the check's own findings keep all of them.
+
+The card's rows are written to `descriptor.facts` (livingproof-evaluator v1.12.0): one
+row per check, then each item a check did not check with its reason, then the settings
+used. Failed rows come first. There are at most 50 rows; any overflow ends in one
+`More rows` row. A row list the contract would refuse exits 1 with nothing written.
 
 - `plan-conformance` 1.1.0: the trials that ran are the trials that were planned. It reads
   structure only and never opens a trial file, so a missing or hash-mismatched trial file stays
