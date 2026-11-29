@@ -685,7 +685,7 @@ def test_the_g1_run_builds_rows_and_drops_the_duplicate_details_copy(
     assert "facts" not in document["descriptor"]
     assert len(found) == 10
     assert found[1]["label"] == "Runner, world and settings match the lock"
-    assert found[1]["detail"] == ("Runner, world and configuration match the verification lock.")
+    assert found[1]["detail"] == ("Runner, world and settings match the verification lock.")
     details = document["descriptor"].get("details_copy", "")
     assert "Stop reasons:" not in details
     assert "Not checked:" not in details
@@ -705,7 +705,7 @@ def test_the_g1_run_builds_rows_and_drops_the_duplicate_details_copy(
         (["runner"], "Runner matches the verification lock."),
         (["verifier"], "Verifier matches the verification lock."),
         (["world"], "World matches the verification lock."),
-        (["configuration"], "Configuration matches the verification lock."),
+        (["configuration"], "Settings match the verification lock."),
         (["runner", "world"], "Runner and world match the verification lock."),
         (["specs", "runner"], "Spec files and runner match the verification lock."),
         (
@@ -720,3 +720,14 @@ def test_the_pins_pass_sentence_agrees_with_every_subject(
 ) -> None:
     """Every known subject uses a verb that agrees with it, including plural spec files."""
     assert writer._matched_lock_sentence(matched) == expected
+
+
+def test_the_pins_pass_detail_uses_settings_to_match_the_label(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check label says settings; the detail must use the same word, not configuration."""
+    found, _ = _g1(tmp_path, monkeypatch)
+    (row,) = [
+        item for item in found if item["label"] == "Runner, world and settings match the lock"
+    ]
+    assert row["detail"] == "Runner, world and settings match the verification lock."

@@ -94,7 +94,7 @@ def test_good_run_matches_its_lock_and_lists_what_was_not_checked(tmp_path: Path
         for row in base.facts_of(document)
         if row["label"] == "Runner, world and settings match the lock"
     )
-    assert "world" in matched and "configuration" in matched and "Runner" in matched
+    assert "world" in matched and "settings" in matched and "Runner" in matched
     assert base._validate(document) == []
 
 

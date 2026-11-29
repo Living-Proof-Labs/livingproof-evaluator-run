@@ -210,7 +210,7 @@ def test_success_copy_on_the_real_run_is_the_check_sentences(tmp_path: Path) -> 
     document = _run(tmp_path)
     expected = (
         "Every planned trial has its observation file. "
-        "Runner, world and configuration match the verification lock. "
+        "Runner, world and settings match the verification lock. "
         "The plan, the trials and the lock agree on the trial count. "
         "Every trial that ended on its own stopped for a reason the plan allows. "
         "Every recording read is a usable MCAP file that matches media.json, "

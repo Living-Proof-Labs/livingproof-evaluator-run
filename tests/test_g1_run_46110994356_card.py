@@ -31,7 +31,7 @@ def test_g1_run_46110994356_emits_facts_for_every_check(tmp_path: Path) -> None:
     by_label = {row["label"]: row for row in facts}
     assert by_label["Trial evidence is complete"]["state"] == "passed"
     assert by_label["Runner, world and settings match the lock"]["detail"] == (
-        "Runner, world and configuration match the verification lock."
+        "Runner, world and settings match the verification lock."
     )
     assert by_label["Trials match the plan"]["state"] == "passed"
     assert by_label["Trials ended for allowed reasons"]["state"] == "passed"
