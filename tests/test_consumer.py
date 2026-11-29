@@ -219,6 +219,7 @@ def test_rejects_a_commit_that_is_not_a_full_sha(artifacts, commit):
 WORKFLOW = (ROOT / ".github/workflows/verify.yml").read_text()
 # The released report.yml, pinned by full SHA with its release tag as the comment. Renovate
 # bumps both together; test_reports_section checks that every Reports Action pin agrees.
+REPORT_WORKFLOW = "Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml"
 REPORT_PIN = re.compile(r"report\.yml@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)\s*$", re.MULTILINE)
 
 
@@ -231,7 +232,7 @@ def check_report_pin(smoke):
     """Fail unless the smoke job calls the released report.yml pinned by SHA and tag."""
     uses = re.findall(r"^\s*uses: (.*)$", smoke, flags=re.MULTILINE)
     assert len(uses) == 1
-    assert uses[0].startswith("Living-Proof-Labs/verification-reports-action/.github/workflows/")
+    assert uses[0].startswith(REPORT_WORKFLOW + "@"), uses[0]
     assert REPORT_PIN.search(uses[0]), uses[0]
 
 
@@ -285,8 +286,37 @@ def test_smoke_job_accepts_any_release_pinned_by_full_sha(pin):
     ],
 )
 def test_smoke_job_refuses_a_pin_that_is_not_a_full_sha_and_release_tag(pin):
+    swapped = _with_pin(job("smoke"), pin)
     with pytest.raises(AssertionError):
-        check_report_pin(_with_pin(job("smoke"), pin))
+        check_report_pin(swapped)
+
+
+def _second_uses(smoke):
+    line = next(x for x in smoke.splitlines() if x.strip().startswith("uses: "))
+    return smoke.replace(line, line + "\n" + line, 1)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda s: s.replace(
+            "Living-Proof-Labs/verification-reports-action/",
+            "Someone-Else/verification-reports-action/",
+        ),
+        lambda s: s.replace("/verification-reports-action/", "/verification-reports-action-fork/"),
+        lambda s: s.replace("/workflows/report.yml@", "/workflows/other-report.yml@"),
+        lambda s: s.replace("/workflows/report.yml@", "/workflows/x/report.yml@"),
+        _second_uses,
+    ],
+    ids=["other-owner", "other-repo", "other-workflow", "nested-path", "second-uses"],
+)
+def test_smoke_job_refuses_another_workflow_or_a_second_uses(change):
+    # The pin must name the released report.yml of the Reports Action, called once.
+    smoke = job("smoke")
+    changed = change(smoke)
+    assert changed != smoke
+    with pytest.raises(AssertionError):
+        check_report_pin(changed)
 
 
 def test_smoke_grades_the_pinned_g1_not_the_evaluator_repository():
