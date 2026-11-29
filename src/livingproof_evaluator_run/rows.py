@@ -109,9 +109,12 @@ def setting(label: str, value: str, *, default: bool = False) -> dict[str, str |
 
 def stop_reasons_setting(allowed: list[str], *, default: bool) -> dict[str, str | bool]:
     """The stop reasons the plan allows, and the one that is never allowed."""
-    value = ", ".join(allowed)
-    never = " simulation-broken is never allowed." if "simulation-broken" not in allowed else ""
-    return setting(STOP_REASONS_LABEL, f"{value}.{never}", default=default)
+    parts: list[str] = []
+    if allowed:
+        parts.append(", ".join(allowed))
+    if "simulation-broken" not in allowed:
+        parts.append("simulation-broken is never allowed")
+    return setting(STOP_REASONS_LABEL, ". ".join(parts) + "." if parts else "", default=default)
 
 
 def channels_setting(channels: list[str], *, default: bool) -> dict[str, str | bool]:
