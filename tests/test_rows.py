@@ -142,10 +142,15 @@ def test_validate_names_every_way_a_row_can_be_wrong() -> None:
         {**good, "default": False},
         {**setting, "default": "yes"},
         {**setting, "default": None},
+        {**good, "label": "x" * 81},
+        {**good, "detail": "x" * 281},
+        {**good, "detail": "a > b"},
         "not a row",
     ]
     for row in bad:
         assert rows.validate([row]), row
+    assert rows.validate([{**good, "label": "x" * 80}]) == []
+    assert rows.validate([{**good, "detail": "x" * 280}]) == []
 
 
 def test_a_row_carries_no_colour_or_icon_field() -> None:
@@ -402,3 +407,140 @@ def test_text_copied_from_evidence_is_escaped_in_a_row(
     for row in found:
         assert "<" not in row["label"] + row["detail"]
     assert rows.validate(found) == []
+
+
+def test_validate_enforces_label_80_and_detail_280_and_rejects_angle_brackets() -> None:
+    """livingproof-evaluator PR 89: label max 80, detail max 280, no < or >."""
+    good = {"state": "passed", "label": "A", "detail": "B"}
+    assert rows.LIMITS == {"label": 80, "detail": 280}
+    assert rows.validate([{**good, "label": "x" * 80, "detail": "y" * 280}]) == []
+    assert rows.validate([{**good, "label": "x" * 81}])
+    assert rows.validate([{**good, "detail": "y" * 281}])
+    assert rows.validate([{**good, "label": "a < b"}])
+    assert rows.validate([{**good, "detail": "a > b"}])
+
+
+def _failing(count: int):
+    """One completeness report with ``count`` failed finding rows and nothing else."""
+    return writer.Report(
+        check={"id": "completeness", "applicable": True, "success": False},
+        shown=[{"text": f"Finding {index}."} for index in range(count)],
+    )
+
+
+def _passing(count: int) -> list:
+    """``count`` passed check rows, as separate reports so no extra not-checked items."""
+    return [
+        writer.Report(
+            check={"id": "completeness", "applicable": True, "success": True},
+            success_copy=f"Passed check {index}.",
+        )
+        for index in range(count)
+    ]
+
+
+def _not_checked_items(count: int):
+    """``count`` not-checked item rows and no check row of their own.
+
+    The pins check is applicable and passing, so collect would also add a passed
+    row. The tests that need a pure not-checked group attach these items to a
+    report whose check row is already counted elsewhere, or they use
+    ``_pins_not_checked``.
+    """
+    return writer.Report(
+        check={
+            "id": "pins",
+            "applicable": False,
+            "success": True,
+            "not_checked": [
+                {"subject": "verifier", "reason": "not-recorded"} for _ in range(count)
+            ],
+        },
+        notes=["Not checked: pins, nothing could be compared."],
+    )
+
+
+def _settings_on_a_pass(count: int, detail: str = "Passed with settings."):
+    """One passed check row plus ``count`` settings."""
+    return writer.Report(
+        check={"id": "recording", "applicable": True, "success": True},
+        success_copy=detail,
+        settings=[rows.setting(f"Setting {index}", f"value {index}") for index in range(count)],
+    )
+
+
+def test_the_contract_allows_at_most_fifty_rows() -> None:
+    assert rows.MAX_ROWS == 50
+    assert rows.MAX_FAILED == 40
+
+
+def test_more_than_forty_failed_rows_are_summarised() -> None:
+    found = rows.collect([_failing(41)])
+    assert len(found) == 40
+    assert all(row["state"] == "failed" for row in found)
+    assert found[-1]["label"] == "More findings"
+    assert "showing 39" in found[-1]["detail"]
+    assert rows.validate(found) == []
+
+
+def test_fifty_rows_are_kept_in_full_without_a_summary() -> None:
+    # 20 failed + 14 passed reports + 1 recording pass + 10 not-checked items
+    # from an inapplicable pins check (plus its 1 not-checked check row) + 4
+    # settings = 20+14+1+10+1+4 = 50.
+    found = rows.collect(
+        [_failing(20), *_passing(14), _not_checked_items(10), _settings_on_a_pass(4)]
+    )
+    assert len(found) == 50
+    assert [row["state"] for row in found] == (
+        ["failed"] * 20 + ["passed"] * 15 + ["not_checked"] * 11 + ["setting"] * 4
+    )
+    assert "More rows" not in [row["label"] for row in found]
+    assert "More findings" not in [row["label"] for row in found]
+    assert rows.validate(found) == []
+
+
+def test_more_than_fifty_rows_keep_failed_first_and_summarise_the_rest() -> None:
+    # 20 failed + 15 passed + 1 recording pass + 10 not-checked items + 1
+    # not-checked pins check + 10 settings = 20+15+1+10+1+10 = 57.
+    found = rows.collect(
+        [_failing(20), *_passing(15), _not_checked_items(10), _settings_on_a_pass(10)]
+    )
+    assert len(found) == 50
+    assert [row["state"] for row in found[:20]] == ["failed"] * 20
+    # Drop from the back: keep 49 original rows and one summary. Original 57,
+    # so 8 are dropped, all settings, and the summary is a setting row.
+    assert [row["state"] for row in found] == (
+        ["failed"] * 20 + ["passed"] * 16 + ["not_checked"] * 11 + ["setting"] * 3
+    )
+    assert found[-1]["state"] == "setting"
+    assert found[-1]["label"] == "More rows"
+    assert found[-1]["detail"] == "And 8 more (showing 49 of 57)."
+    assert "default" not in found[-1]
+    assert rows.validate(found) == []
+
+
+def test_failed_rows_are_not_dropped_to_make_room_for_later_ones() -> None:
+    # 40 failed (already at the failed cap) + 5 completeness passes + 1
+    # recording pass + 10 not-checked items + 1 not-checked pins check +
+    # 5 settings = 62.
+    found = rows.collect(
+        [_failing(40), *_passing(5), _not_checked_items(10), _settings_on_a_pass(5)]
+    )
+    assert len(found) == 50
+    assert [row["state"] for row in found[:40]] == ["failed"] * 40
+    assert "More findings" not in [row["label"] for row in found]
+    # Keep 40 failed + 9 later original rows + 1 summary. The 9 are all 6
+    # passed and 3 not-checked; 8 not-checked and 5 settings are dropped.
+    assert [row["state"] for row in found] == (
+        ["failed"] * 40 + ["passed"] * 6 + ["not_checked"] * 3 + ["not_checked"] * 1
+    )
+    assert found[-1]["label"] == "More rows"
+    assert found[-1]["state"] == "not_checked"
+    assert found[-1]["detail"] == "And 13 more (showing 49 of 62)."
+    assert rows.validate(found) == []
+
+
+def test_validate_rejects_more_than_fifty_rows() -> None:
+    good = {"state": "passed", "label": "A", "detail": "B"}
+    assert rows.validate([good] * 50) == []
+    assert rows.validate([good] * 51)
