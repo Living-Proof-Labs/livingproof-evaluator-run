@@ -4,6 +4,8 @@ Art's wording contract (livingproof-capability-report#166): every row has a ``st
 of ``passed``, ``failed``, ``not_checked`` or ``setting`` (the display words are Passed, Failed,
 Not checked and Setting), a short plain ``label`` that leads the row, and a ``detail`` line. A
 ``not_checked`` row's detail is the reason (#78). A ``setting`` row's detail is the value (#77).
+An optional ``default`` field is true only on a setting row that uses a default; the value itself
+stays in ``detail``.
 
 The contract has no field to carry rows yet (livingproof-evaluator#86 is not released), so these
 tests read the rows the evaluator builds and not the result document.
@@ -27,6 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 G1 = ROOT / "tests" / "fixtures" / "g1-run-46110994356"
 EXAMPLES = base.CONTRACT / "examples" / "integrity"
 FOUR = {"passed", "failed", "not_checked", "setting"}
+KEYS = {"state", "label", "detail"}
+ORDER = {"failed": 0, "passed": 1, "not_checked": 2, "setting": 3}
 
 
 def _capture(monkeypatch: pytest.MonkeyPatch) -> dict:
@@ -73,6 +77,11 @@ def _names() -> list[str]:
     )
 
 
+def _keys(row: dict) -> set[str]:
+    """The fields a well-formed row may have, given its state and default flag."""
+    return KEYS | ({"default"} if row.get("default") is True else set())
+
+
 def test_there_are_exactly_four_states_and_their_display_words() -> None:
     assert rows.STATES == ("passed", "failed", "not_checked", "setting")
     assert rows.DISPLAY == {
@@ -90,10 +99,12 @@ def test_every_row_has_one_of_four_states_and_a_label_and_a_detail(
     found, _ = _example(name, tmp_path, monkeypatch)
     assert found, name
     for row in found:
-        assert set(row) == {"state", "label", "detail"}, (name, row)
+        assert set(row) == _keys(row), (name, row)
         assert row["state"] in FOUR, (name, row)
         assert isinstance(row["label"], str) and row["label"].strip(), (name, row)
         assert isinstance(row["detail"], str) and row["detail"].strip(), (name, row)
+        if "default" in row:
+            assert row["state"] == "setting" and row["default"] is True, (name, row)
     assert rows.validate(found) == []
 
 
@@ -103,15 +114,21 @@ def test_every_row_of_the_g1_run_has_one_of_four_states_and_a_label_and_a_detail
     found, _ = _g1(tmp_path, monkeypatch)
     assert found
     for row in found:
-        assert set(row) == {"state", "label", "detail"}
+        assert set(row) == _keys(row)
         assert row["state"] in FOUR
         assert row["label"].strip() and row["detail"].strip()
+        if "default" in row:
+            assert row["state"] == "setting" and row["default"] is True
     assert rows.validate(found) == []
 
 
 def test_validate_names_every_way_a_row_can_be_wrong() -> None:
     good = {"state": "passed", "label": "A", "detail": "B"}
+    setting = {"state": "setting", "label": "A", "detail": "B", "default": True}
     assert rows.validate([good]) == []
+    assert rows.validate([setting]) == []
+    assert rows.validate([{**setting, "default": False}]) == []
+    assert rows.validate([{"state": "setting", "label": "A", "detail": "B"}]) == []
     bad = [
         {**good, "state": "pass"},
         {**good, "state": "info"},
@@ -121,6 +138,10 @@ def test_validate_names_every_way_a_row_can_be_wrong() -> None:
         {"state": "passed", "label": "A"},
         {**good, "colour": "green"},
         {**good, "label": "<b>A</b>"},
+        {**good, "default": True},
+        {**good, "default": False},
+        {**setting, "default": "yes"},
+        {**setting, "default": None},
         "not a row",
     ]
     for row in bad:
@@ -128,7 +149,8 @@ def test_validate_names_every_way_a_row_can_be_wrong() -> None:
 
 
 def test_a_row_carries_no_colour_or_icon_field() -> None:
-    assert rows.FIELDS == ("state", "label", "detail")
+    assert "colour" not in rows.FIELDS and "icon" not in rows.FIELDS
+    assert set(rows.FIELDS) == {"state", "label", "detail", "default"}
 
 
 def test_the_g1_run_is_five_passes_two_not_checked_and_three_settings(
@@ -138,6 +160,15 @@ def test_the_g1_run_is_five_passes_two_not_checked_and_three_settings(
     assert [row["state"] for row in found] == (
         ["passed"] * 5 + ["not_checked"] * 2 + ["setting"] * 3
     )
+
+
+def test_the_pins_check_is_labelled_without_the_word_pins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found, _ = _g1(tmp_path, monkeypatch)
+    assert rows.CHECK_LABELS["pins"] == "Runner, world and settings match the lock"
+    assert "Pins match the lock" not in [row["label"] for row in found]
+    assert any(row["label"] == "Runner, world and settings match the lock" for row in found)
 
 
 def test_not_checked_rows_hold_the_reason_and_are_never_passes(
@@ -157,6 +188,43 @@ def test_not_checked_rows_hold_the_reason_and_are_never_passes(
         row["label"] + " " + row["detail"] for row in found if row["state"] == "passed"
     )
     assert "Spec files" not in passed and "Verifier" not in passed
+
+
+def test_a_plural_not_checked_item_uses_they_and_a_singular_item_uses_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found, _ = _g1(tmp_path, monkeypatch)
+    by_label = {row["label"]: row["detail"] for row in found if row["state"] == "not_checked"}
+    assert by_label["Spec files"] == (
+        "The run did not record its spec files, so they could not be compared with the lock."
+    )
+    assert by_label["Verifier"] == (
+        "The run did not record its verifier, so it could not be compared with the lock."
+    )
+
+
+def test_every_known_subject_uses_a_pronoun_that_agrees_with_the_item() -> None:
+    """Plural items take they, singular items take it, in both not-recorded and not-declared."""
+    expected = {
+        "specs": ("Spec files", "they"),
+        "runner": ("Runner", "it"),
+        "verifier": ("Verifier", "it"),
+        "world": ("World", "it"),
+        "configuration": ("Configuration", "it"),
+    }
+    assert {key: (label, pronoun) for key, (label, _, pronoun) in rows.SUBJECTS.items()} == expected
+    for subject, (label, _what, pronoun) in rows.SUBJECTS.items():
+        recorded = rows.item_row({"subject": subject, "reason": "not-recorded"})
+        assert recorded["label"] == label
+        assert recorded["detail"].endswith(f"so {pronoun} could not be compared with the lock."), (
+            recorded
+        )
+        declared = rows.item_row({"subject": subject, "reason": "not-declared"})
+        assert declared["label"] == label
+        assert (
+            declared["detail"].endswith(f"so {pronoun} could not be compared with the lock.")
+            or "nothing to compare" in declared["detail"]
+        ), declared
 
 
 def test_the_reason_follows_not_recorded_and_not_declared(
@@ -219,17 +287,23 @@ def test_the_g1_settings_are_defaults_the_plan_declared_none_for(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     found, document = _g1(tmp_path, monkeypatch)
-    settings = {row["label"]: row["detail"] for row in found if row["state"] == "setting"}
-    assert settings == {
-        "Stop reasons allowed": (
-            "time-limit, mission-done, left-world, adapter-or-scenario-done (Default)."
-            " simulation-broken is never allowed."
-        ),
-        "Channels every recording needs": "/base_pose, /joint_states (Default)",
-        "Longest gap allowed": "0.05 s",
-    }
+    settings = [row for row in found if row["state"] == "setting"]
+    by_label = {row["label"]: row for row in settings}
+    assert by_label["Stop reasons allowed"]["detail"] == (
+        "time-limit, mission-done, left-world, adapter-or-scenario-done."
+        " simulation-broken is never allowed."
+    )
+    assert by_label["Stop reasons allowed"]["default"] is True
+    assert by_label["Channels every recording needs"]["detail"] == "/base_pose, /joint_states"
+    assert by_label["Channels every recording needs"]["default"] is True
     recording = next(c for c in document["integrity"]["checks"] if c["id"] == "recording")
-    assert settings["Longest gap allowed"] == f"{recording['limits']['max_gap_seconds']} s"
+    assert (
+        by_label["Longest gap allowed"]["detail"] == f"{recording['limits']['max_gap_seconds']} s"
+    )
+    assert "default" not in by_label["Longest gap allowed"]
+    for row in settings:
+        assert "Default" not in row["detail"]
+        assert "(Default)" not in row["detail"]
 
 
 def test_a_declared_stop_reason_list_is_not_marked_default(
@@ -247,17 +321,21 @@ def test_a_declared_stop_reason_list_is_not_marked_default(
     def junk(request: dict) -> None:
         request["integrity"]["evidence"]["termination"]["allowed_stop_reasons"] = ["nonsense"]
 
-    def stop_reasons(edit) -> str:
+    def stop_reasons(edit) -> dict:
         found, _ = _example("termination/clean", tmp_path, monkeypatch, edit)
         (row,) = [r for r in found if r["label"] == "Stop reasons allowed"]
         assert row["state"] == "setting"
-        return row["detail"]
+        return row
 
     declared = stop_reasons(declare)
-    assert declared == "time-limit, mission-done. simulation-broken is never allowed."
-    assert "Default" not in declared
-    assert "(Default)" in stop_reasons(drop)
-    assert "(Default)" in stop_reasons(junk)
+    assert declared["detail"] == "time-limit, mission-done. simulation-broken is never allowed."
+    assert "default" not in declared
+    assert "Default" not in declared["detail"]
+    for edit in (drop, junk):
+        row = stop_reasons(edit)
+        assert row["default"] is True
+        assert "Default" not in row["detail"]
+        assert row["detail"].startswith("time-limit, mission-done, left-world")
 
 
 def test_the_gap_is_a_setting_only_when_the_recording_check_used_one(
@@ -271,18 +349,46 @@ def test_the_gap_is_a_setting_only_when_the_recording_check_used_one(
     recording = next(c for c in document["integrity"]["checks"] if c["id"] == "recording")
     (gap,) = [r for r in found if r["label"] == "Longest gap allowed"]
     assert gap["detail"] == f"{recording['limits']['max_gap_seconds']} s"
+    assert "default" not in gap
+
+
+def test_the_recordings_are_usable_detail_does_not_repeat_the_gap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The gap lives on the settings row; the check's pass line does not say it again."""
+    found, document = _g1(tmp_path, monkeypatch)
+    (usable,) = [row for row in found if row["label"] == "Recordings are usable"]
+    assert usable["state"] == "passed"
+    assert "gap" not in usable["detail"]
+    assert "0.05" not in usable["detail"]
+    (gap,) = [row for row in found if row["label"] == "Longest gap allowed"]
+    assert "0.05" in gap["detail"]
+    # The descriptor still carries the gap, because the rows are not in the result yet.
+    assert "with no gap over 0.05 s" in document["descriptor"]["details_copy"]
 
 
 @pytest.mark.parametrize("name", _names())
-def test_settings_come_last_and_a_check_row_comes_before_its_not_checked_items(
+def test_rows_are_failed_then_passed_then_not_checked_then_settings(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    found, document = _example(name, tmp_path, monkeypatch)
+    found, _ = _example(name, tmp_path, monkeypatch)
     states = [row["state"] for row in found]
-    assert states == [s for s in states if s != "setting"] + [s for s in states if s == "setting"]
-    checks = len(document["integrity"]["checks"])
-    # The first rows are the checks: a pass, a not-checked row or the failed rows of a check.
-    assert not [s for s in states[:checks] if s == "setting"], name
+    assert states == sorted(states, key=lambda state: ORDER[state]), name
+
+
+def test_a_failed_check_is_listed_before_a_passed_one_even_when_it_comes_later(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """termination is after completeness and pins, but a failure still leads the rows."""
+    found, document = _example("termination/findings", tmp_path, monkeypatch)
+    checks = {c["id"]: c for c in document["integrity"]["checks"]}
+    assert checks["completeness"]["applicable"] and checks["completeness"]["success"]
+    assert checks["termination"]["applicable"] and not checks["termination"]["success"]
+    states = [row["state"] for row in found]
+    assert "failed" in states and "passed" in states
+    assert states.index("failed") < states.index("passed")
+    assert found[0]["label"] == rows.CHECK_LABELS["termination"]
+    assert found[0]["state"] == "failed"
 
 
 def test_text_copied_from_evidence_is_escaped_in_a_row(
