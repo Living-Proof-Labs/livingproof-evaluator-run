@@ -675,3 +675,27 @@ def test_the_g1_run_builds_rows_and_drops_the_duplicate_details_copy(
     candidate = copy.deepcopy(document)
     candidate["descriptor"]["facts"] = found
     assert base._validate(candidate) == []
+
+
+@pytest.mark.parametrize(
+    ("matched", "expected"),
+    [
+        (["specs"], "Spec files match the verification lock."),
+        (["runner"], "Runner matches the verification lock."),
+        (["verifier"], "Verifier matches the verification lock."),
+        (["world"], "World matches the verification lock."),
+        (["configuration"], "Configuration matches the verification lock."),
+        (["runner", "world"], "Runner and world match the verification lock."),
+        (["specs", "runner"], "Spec files and runner match the verification lock."),
+        (
+            ["runner", "verifier", "world"],
+            "Runner, verifier and world match the verification lock.",
+        ),
+        ([], "Nothing matched the verification lock."),
+    ],
+)
+def test_the_pins_pass_sentence_agrees_with_every_subject(
+    matched: list[str], expected: str
+) -> None:
+    """Every known subject uses a verb that agrees with it, including plural spec files."""
+    assert writer._matched_lock_sentence(matched) == expected
