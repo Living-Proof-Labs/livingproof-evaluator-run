@@ -1,9 +1,9 @@
 """A run where no check applies is INCONCLUSIVE at result format 1.2.0 (#28).
 
-livingproof-evaluator v1.4.0 (issue #38): when every reported check is not applicable the run is
+livingproof-evaluator v1.12.0 (issue #38): when every reported check is not applicable the run is
 ``INCONCLUSIVE`` (status and conclusion), ``success`` false, with no ``percentage``. A run with
 any applicable check reads as before: COMPLETED, or ERROR with conclusion INCONCLUSIVE. Every
-document is validated against the v1.4.0 schema and checks, and against the kit's example.
+document is validated against the v1.12.0 schema and checks, and against the kit's example.
 """
 
 from __future__ import annotations
@@ -54,9 +54,9 @@ def _names() -> list[str]:
     )
 
 
-def test_the_contract_is_pinned_at_v1_4_0() -> None:
+def test_the_contract_is_pinned_at_v1_12_0() -> None:
     text = (base.ROOT / "tools" / "fetch_contract.py").read_text(encoding="utf-8")
-    assert 'TAG = "v1.4.0"' in text
+    assert 'TAG = "v1.12.0"' in text
     described = (KIT / "schema" / "evaluator-result.schema.json").read_text(encoding="utf-8")
     assert "livingproof-evaluator-result/1.2.0" in described
 
