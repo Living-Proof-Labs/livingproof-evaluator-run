@@ -225,14 +225,63 @@ def job(name):
     return re.split(r"^  (?=[\w-]+:\s*$)", body, flags=re.MULTILINE)[0]
 
 
+def check_report_pin(smoke):
+    """Fail unless the smoke job calls the released report.yml pinned by SHA and tag."""
+    assert f"report.yml@{ACTION_SHA} # v3.13.0" in smoke
+
+
 def test_smoke_job_uses_the_released_workflow_pinned_by_sha():
     smoke = job("smoke")
-    assert f"report.yml@{ACTION_SHA} # v3.13.0" in smoke
+    check_report_pin(smoke)
     assert "needs: verify" in smoke
     assert "definitions: tests/consumer/*.toml" in smoke
     assert "artifact-name: run-integrity-smoke-report" in smoke
     assert "media: true" in smoke
     assert "comment: false" in smoke
+
+
+CURRENT_PIN = re.compile(r"report\.yml@\S+ # \S+")
+OTHER_RELEASE = "report.yml@0123456789abcdef0123456789abcdef01234567 # v3.13.3"
+
+
+def _with_pin(smoke, pin):
+    swapped, count = CURRENT_PIN.subn(pin, smoke)
+    assert count == 1
+    return swapped
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        OTHER_RELEASE,
+        "report.yml@" + "f" * 40 + " # v4.0.0",
+        "report.yml@" + "0" * 40 + " # v10.20.30",
+    ],
+)
+def test_smoke_job_accepts_any_release_pinned_by_full_sha(pin):
+    # Renovate bumps the SHA and the tag together; the test must not hold the value (#87).
+    check_report_pin(_with_pin(job("smoke"), pin))
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        "report.yml@v3.13.3",
+        "report.yml@v3.13.3 # v3.13.3",
+        "report.yml@main # v3.13.3",
+        "report.yml@" + "a" * 39 + " # v3.13.3",
+        "report.yml@" + "a" * 41 + " # v3.13.3",
+        "report.yml@" + "A" * 40 + " # v3.13.3",
+        "report.yml@" + "a" * 40,
+        "report.yml@" + "a" * 40 + " # 3.13.3",
+        "report.yml@" + "a" * 40 + " # v3.13",
+        "report.yml@" + "a" * 40 + " # main",
+        "report.yml@" + "a" * 40 + " # v3.13.3-rc.1",
+    ],
+)
+def test_smoke_job_refuses_a_pin_that_is_not_a_full_sha_and_release_tag(pin):
+    with pytest.raises(AssertionError):
+        check_report_pin(_with_pin(job("smoke"), pin))
 
 
 def test_smoke_grades_the_pinned_g1_not_the_evaluator_repository():
