@@ -108,6 +108,10 @@ class Outcome:
     failing: int = 0
     notes: list[str] = field(default_factory=list)
     version: str = TERMINATION_VERSION
+    # The stop reasons the check judged against, and whether the evaluator chose them because the
+    # plan declared no usable list (the same decision that adds the "Stop reasons" note).
+    allowed: list[str] | None = None
+    allowed_is_default: bool = False
 
     @property
     def percentage(self) -> float:
@@ -203,7 +207,15 @@ def judge(allowed: list[str], trials: list[Trial], version: str = TERMINATION_VE
                     trial.id,
                 )
             )
-    return Outcome(judged > 0, findings, referrals, judged, len(failing), version=version)
+    return Outcome(
+        judged > 0,
+        findings,
+        referrals,
+        judged,
+        len(failing),
+        version=version,
+        allowed=list(allowed),
+    )
 
 
 def _recorded(value: object) -> str | None:
@@ -269,6 +281,7 @@ def from_evidence(
             )
         )
     outcome = judge(allowed, trials, version)
+    outcome.allowed_is_default = note is not None
     if not outcome.applicable:
         return _not_applicable(outcome, "no trial has an observation file to read")
     if note:
@@ -314,6 +327,7 @@ def from_request(integrity: dict, version: str = TERMINATION_VERSION) -> Outcome
             )
         )
     outcome = judge(allowed, trials, version)
+    outcome.allowed_is_default = note is not None
     if not outcome.applicable:
         return _not_applicable(outcome, "no trial ended on its own")
     if note:

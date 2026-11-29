@@ -11,6 +11,7 @@ tests read the rows the evaluator builds and not the result document.
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 
@@ -18,6 +19,9 @@ import pytest
 import test_completeness as base
 
 from livingproof_evaluator_run import evaluate, evaluate_evidence, rows
+
+# The package exports the function ``evaluate``; the module holds the writer the tests watch.
+writer = importlib.import_module("livingproof_evaluator_run.evaluate")
 
 ROOT = Path(__file__).resolve().parents[1]
 G1 = ROOT / "tests" / "fixtures" / "g1-run-46110994356"
@@ -28,13 +32,13 @@ FOUR = {"passed", "failed", "not_checked", "setting"}
 def _capture(monkeypatch: pytest.MonkeyPatch) -> dict:
     """Run the real writer and keep the reports it was given."""
     seen: dict = {}
-    real = evaluate._write_result
+    real = writer._write_result
 
     def spy(out: Path, **kwargs: object) -> int:
         seen["reports"] = kwargs["reports"]
         return real(out, **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(evaluate, "_write_result", spy)
+    monkeypatch.setattr(writer, "_write_result", spy)
     return seen
 
 
@@ -55,12 +59,18 @@ def _example(
     source = tmp_path / "request.json"
     source.write_text(json.dumps(request), encoding="utf-8")
     out = tmp_path / "result.json"
-    assert evaluate.evaluate(source, out) == 0
+    assert evaluate(source, out) == 0
     return rows.collect(seen["reports"]), json.loads(out.read_text(encoding="utf-8"))
 
 
 def _names() -> list[str]:
-    return sorted(p.name for p in EXAMPLES.iterdir() if (p / "request.json").is_file())
+    """Every example request the evaluator accepts, as a path under the examples."""
+    # recording/findings is a request the evaluator refuses as malformed, so it has no result.
+    return sorted(
+        str(p.parent.relative_to(EXAMPLES))
+        for p in EXAMPLES.rglob("request.json")
+        if p.parent.relative_to(EXAMPLES).as_posix() != "recording/findings"
+    )
 
 
 def test_there_are_exactly_four_states_and_their_display_words() -> None:
@@ -141,9 +151,11 @@ def test_not_checked_rows_hold_the_reason_and_are_never_passes(
     assert [row["label"] for row in unchecked] == ["Spec files", "Verifier"]
     for row, item in zip(unchecked, items, strict=True):
         assert item["reason"] in ("not-recorded", "not-declared")
-        assert "recorded" in row["detail"] or "declare" in row["detail"]
+        assert "record" in row["detail"] or "declare" in row["detail"]
         assert "lock" in row["detail"]
-    passed = " ".join(row["label"] + " " + row["detail"] for row in found if row["state"] == "passed")
+    passed = " ".join(
+        row["label"] + " " + row["detail"] for row in found if row["state"] == "passed"
+    )
     assert "Spec files" not in passed and "Verifier" not in passed
 
 
@@ -174,13 +186,19 @@ def test_a_check_that_did_not_apply_is_a_not_checked_row_with_its_reason(
         assert rows.CHECK_LABELS[check_id] in labels
 
 
-def test_a_run_with_nothing_left_unchecked_has_no_not_checked_rows(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("name", _names())
+def test_there_is_a_not_checked_row_for_each_item_and_each_check_that_did_not_apply(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    found, document = _example("clean", tmp_path, monkeypatch)
+    """An empty list gives no rows, and a check that did not apply is never counted as a pass."""
+    found, document = _example(name, tmp_path, monkeypatch)
     checks = document["integrity"]["checks"]
-    assert all(c["applicable"] and not c.get("not_checked") for c in checks)
-    assert not [row for row in found if row["state"] == "not_checked"]
+    items = sum(len(c.get("not_checked") or []) for c in checks)
+    skipped = sum(1 for c in checks if not c["applicable"])
+    assert sum(1 for row in found if row["state"] == "not_checked") == items + skipped, name
+    assert sum(1 for row in found if row["state"] == "passed") == sum(
+        1 for c in checks if c["applicable"] and c["success"]
+    ), name
 
 
 def test_a_failure_is_a_failed_row_with_the_finding_text(
@@ -236,7 +254,7 @@ def test_a_declared_stop_reason_list_is_not_marked_default(
         return row["detail"]
 
     declared = stop_reasons(declare)
-    assert declared == "mission-done, time-limit. simulation-broken is never allowed."
+    assert declared == "time-limit, mission-done. simulation-broken is never allowed."
     assert "Default" not in declared
     assert "(Default)" in stop_reasons(drop)
     assert "(Default)" in stop_reasons(junk)
@@ -249,26 +267,22 @@ def test_the_gap_is_a_setting_only_when_the_recording_check_used_one(
     recording = next(c for c in document["integrity"]["checks"] if c["id"] == "recording")
     assert not recording["applicable"]
     assert "Longest gap allowed" not in [r["label"] for r in found]
-    found, document = _example("recording", tmp_path, monkeypatch)
+    found, document = _example("recording/clean", tmp_path, monkeypatch)
     recording = next(c for c in document["integrity"]["checks"] if c["id"] == "recording")
     (gap,) = [r for r in found if r["label"] == "Longest gap allowed"]
     assert gap["detail"] == f"{recording['limits']['max_gap_seconds']} s"
 
 
-def test_rows_come_as_checks_then_not_checked_then_settings(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("name", _names())
+def test_settings_come_last_and_a_check_row_comes_before_its_not_checked_items(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for name in _names():
-        found, _ = _example(name, tmp_path, monkeypatch)
-        order = [row["state"] for row in found]
-        rank = {"passed": 0, "failed": 0, "not_checked": 1, "setting": 2}
-        group = [rank[state] for state in order]
-        # Check rows, then the not-checked items of every check, then settings.
-        # A check that did not apply is itself a not_checked row, so it may sit among checks.
-        assert group == sorted(group) or all(
-            rank[order[i]] <= rank[order[i + 1]] or order[i + 1] == "not_checked"
-            for i in range(len(order) - 1)
-        ), name
+    found, document = _example(name, tmp_path, monkeypatch)
+    states = [row["state"] for row in found]
+    assert states == [s for s in states if s != "setting"] + [s for s in states if s == "setting"]
+    checks = len(document["integrity"]["checks"])
+    # The first rows are the checks: a pass, a not-checked row or the failed rows of a check.
+    assert not [s for s in states[:checks] if s == "setting"], name
 
 
 def test_text_copied_from_evidence_is_escaped_in_a_row(

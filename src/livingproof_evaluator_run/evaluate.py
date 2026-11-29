@@ -15,6 +15,7 @@ from livingproof_evaluator_run import (
     pins,
     plan_conformance,
     recording,
+    rows,
     termination,
 )
 from livingproof_evaluator_run.plain import (
@@ -52,6 +53,8 @@ class Report:
     # What the check left out, as short names for the descriptor's one "Not checked" sentence.
     unchecked: list[str] = field(default_factory=list)
     shown: list[dict] = field(default_factory=list)
+    # The settings this check judged with, as rows (see ``rows``), when it applied.
+    settings: list[dict] = field(default_factory=list)
 
 
 def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None) -> int:
@@ -441,7 +444,12 @@ def _termination(outcome: termination.Outcome) -> Report:
     success = None
     if outcome.applicable and not outcome.findings:
         success = "Every trial that ended on its own stopped for a reason the plan allows."
-    return Report(check, success_copy=success, notes=outcome.notes, shown=shown)
+    settings = []
+    if outcome.applicable and outcome.allowed is not None:
+        settings.append(
+            rows.stop_reasons_setting(outcome.allowed, default=outcome.allowed_is_default)
+        )
+    return Report(check, success_copy=success, notes=outcome.notes, shown=shown, settings=settings)
 
 
 def _recording(outcome: recording.Outcome) -> Report:
@@ -483,7 +491,16 @@ def _recording(outcome: recording.Outcome) -> Report:
             "Every recording read is a usable MCAP file that matches media.json,"
             f" with no gap over {gap} s."
         )
-    return Report(check, success_copy=success, notes=notes, shown=shown)
+    settings = []
+    if outcome.applicable and outcome.limits is not None:
+        if outcome.required_channels:
+            settings.append(
+                rows.channels_setting(
+                    outcome.required_channels, default=outcome.channels_are_default
+                )
+            )
+        settings.append(rows.gap_setting(outcome.limits["max_gap_seconds"]))
+    return Report(check, success_copy=success, notes=notes, shown=shown, settings=settings)
 
 
 _ESCAPE = re.compile(r"\\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})")
@@ -634,6 +651,15 @@ def _write_result(
         "integrity": {"run": run, "trials": trials, "checks": checks},
         "descriptor": descriptor,
     }
+    # The rows are built and checked here, though the contract has no field to carry them yet
+    # (livingproof-evaluator#86), so a row that would be malformed is never silently dropped.
+    malformed = rows.validate(rows.collect(reports))
+    if malformed:
+        print(
+            f"livingproof-evaluator-run: rows {malformed[0]}; no result written",
+            file=sys.stderr,
+        )
+        return 1
     refused = _refused(descriptor)
     if refused:
         # Never write a result the contract would reject and report success.
