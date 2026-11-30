@@ -78,5 +78,14 @@ def test_a_main_push_deploys_the_manual_built_after_the_release():
 def test_the_gate_lets_a_main_push_skip_the_candidate_manual():
     gate = jobs()["verification-gate"]
     allowed = json.loads(gate["env"]["ALLOWED_SKIPS"])
-    assert allowed["push"] == ["manual"]
+    assert allowed["push"] == ["version", "manual"]
     assert "manual-release" not in needs(gate)
+
+
+def test_no_forecast_runs_on_a_main_push():
+    # releases.md L176-180: a normal main push resolves no forecast before `release`.
+    version = jobs()["version"]
+    assert version["if"] == (
+        "(github.event_name == 'pull_request' && github.base_ref == 'main') || "
+        "(github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')"
+    )
