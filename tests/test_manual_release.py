@@ -103,16 +103,16 @@ def test_ordinary_checks_and_verified_manual_precede_exact_release():
         step.get("run", "") for step in jobs["verify"]["steps"]
     )
     writer = jobs["release"]
-    assert set(writer["needs"]) == {"verify", "version", "manual"}
+    # Release-first (#106): verification gates the release; the manual follows it.
+    assert set(writer["needs"]) == {"verify", "smoke-proof", "reports-site"}
     assert guidelines_pin_drift(writer["uses"], tag) is None
     assert writer["uses"].endswith(f"semantic-release.yml@{tag}")
     assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in writer["if"]
-    assert "needs.manual.outputs.pages-attempt == github.run_attempt" in writer["if"]
-    assert "needs.version.outputs.git-tag == format" in writer["if"]
-    assert writer["with"] == {
-        "expected-version": "${{ needs.manual.outputs.pages-version }}",
-        "expected-commit": "${{ needs.manual.outputs.pages-commit }}",
-    }
+    assert "with" not in writer
+    after = jobs["manual-release"]
+    assert after["needs"] == "release"
+    assert after["with"]["version"] == "${{ needs.release.outputs.version }}"
+    assert after["with"]["source-commit"] == "${{ needs.release.outputs.commit }}"
 
 
 def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
@@ -140,8 +140,10 @@ def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
     for key in ("version", "source_commit", "source_dirty", "run_id", "run_attempt"):
         assert repr(key) in readback["run"]
     deploy = workflow("verify.yml")["jobs"]["deploy"]
-    assert set(deploy["needs"]) == {"manual", "release"}
-    assert deploy["steps"][1]["with"]["artifact_name"] == "${{ needs.manual.outputs.pages-name }}"
+    assert set(deploy["needs"]) == {"manual", "manual-release", "release"}
+    assert deploy["steps"][1]["with"]["artifact_name"] == (
+        "${{ needs.manual-release.outputs.pages-name || needs.manual.outputs.pages-name }}"
+    )
     assert deploy["permissions"] == {"pages": "write", "id-token": "write"}
 
 

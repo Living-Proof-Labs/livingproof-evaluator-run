@@ -18,11 +18,12 @@ commit and whether the checkout had uncommitted changes.
 
 Pull requests use the same builder to verify a read-only version plan and retain
 `evaluator-documentation-review-<attempt>` for 14 days. They cannot tag,
-release or deploy. Before a normal stable release, the workflow verifies the
-application and builds and verifies the versioned Pages tar for the exact
-candidate commit. After publication, it checks the stable release and current
-`main` inside the deployment lock and deploys that same tar. A main run with
-no release due does not deploy.
+release or deploy. On `main`, verification (tests, the Run Integrity smoke and
+the reports section) gates the release, and the release tags `main` first. Only
+when that push published `v<version>` at the exact commit does the workflow
+build and verify the Pages tar from the release's version and commit. It then
+checks the stable release and current `main` inside the deployment lock and
+deploys that tar. A main run with no release due does not build or deploy.
 
 After a successful Verify on `main` that cuts a release, that same manual
 includes the Run Integrity-only smoke report at
