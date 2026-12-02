@@ -36,6 +36,8 @@ jobs:
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync python tools/fetch_contract.py
       - run: mkdir -p artifacts && uv run --no-sync pytest -q --junitxml=artifacts/tests.xml
+      - name: Build candidate wheel and source archive; smoke both clean installs
+        run: bash tools/check_distributions.sh "$RUNNER_TEMP/run-integrity-candidate"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
@@ -227,6 +229,52 @@ jobs:
     permissions:
       contents: write
     uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.14.1
+  package-release:
+    # Keep build proof for the exact newly released source; do not mutate the GitHub release.
+    needs: [release]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.release.result == 'success' &&
+      needs.release.outputs.published == 'true' &&
+      needs.release.outputs.version != '' &&
+      needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) &&
+      needs.release.outputs.commit == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.release.outputs.commit }}
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          python-version: '3.12'
+      - name: Verify exact release identity and build the distributions
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.release.outputs.version }}
+          RELEASE_TAG: ${{ needs.release.outputs.git-tag }}
+          SOURCE_COMMIT: ${{ needs.release.outputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$RELEASE_TAG" = "v$RELEASE_VERSION"
+          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+          test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$SOURCE_COMMIT"
+          bash tools/check_distributions.sh "$RUNNER_TEMP/run-integrity-release" "$RELEASE_VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: run-integrity-distributions-${{ needs.release.outputs.version }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/run-integrity-release/*.whl
+            ${{ runner.temp }}/run-integrity-release/*.tar.gz
+            ${{ runner.temp }}/run-integrity-release/SHA256SUMS
+          retention-days: 30
+          if-no-files-found: error
   manual-release:
     # Release-first (#106): the Pages manual for the release's version and commit,
     # built only when this push published tag v<version> at github.sha.
