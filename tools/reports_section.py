@@ -95,7 +95,7 @@ def choose_reset_report(api, repository, commit, version):
         f"?head_sha={commit}&event=push&branch=main&status=completed&per_page=2"
     ).get("workflow_runs", [])
     if len(runs) != 1 or not RUN_ID.fullmatch(str(runs[0].get("id", ""))):
-        raise ValueError("Reset requires exactly one completed Verify push for the published commit")
+        raise ValueError("Reset requires one completed Verify push for the published commit")
     run_id = runs[0]["id"]
     run = api(f"{root}/runs/{run_id}")
     _check_run(run, repository, commit, conclusion="failure")
@@ -117,8 +117,9 @@ def choose_reset_report(api, repository, commit, version):
         _expect(f"reset job {name!r} attempt", job.get("run_attempt", 1), 1)
         _expect(f"reset job {name!r} commit", job.get("head_sha"), commit)
     failed = {job["name"] for job in jobs if job.get("conclusion") == "failure"}
+    terminal = {"success", "skipped", "failure"}
     if failed != {"manual-release / build"} or any(
-        job.get("status") != "completed" or job.get("conclusion") not in {"success", "skipped", "failure"}
+        job.get("status") != "completed" or job.get("conclusion") not in terminal
         for job in jobs
     ):
         raise ValueError("Reset refuses unrelated failed jobs")
@@ -253,7 +254,8 @@ def main(argv):
         if env.get("RESET_HISTORY") == "true":
             _expect("reset event", env.get("GITHUB_EVENT_NAME"), "workflow_dispatch")
             _expect("reset branch", env.get("GITHUB_REF"), "refs/heads/main")
-            run_id, artifact_id = choose_reset_report(api, repository, commit, env["PUBLISH_VERSION"])
+            version = env["PUBLISH_VERSION"]
+            run_id, artifact_id = choose_reset_report(api, repository, commit, version)
         else:
             run_id = choose_run(api, repository, commit, env.get("EVENT_RUN", ""))
     except ValueError as error:
