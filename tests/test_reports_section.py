@@ -150,10 +150,8 @@ def reset_responses():
     required["manual-release / build"] = "failure"
     required["manual-release / verify-pages-artifact"] = "skipped"
     required["deploy"] = "skipped"
-    jobs = [
-        dict(name=name, status="completed", conclusion=value, run_id=4242, run_attempt=1, head_sha=COMMIT)
-        for name, value in sorted(required.items())
-    ]
+    shared = dict(status="completed", run_id=4242, run_attempt=1, head_sha=COMMIT)
+    jobs = [dict(shared, name=name, conclusion=value) for name, value in sorted(required.items())]
     artifact = {
         "id": 5151,
         "name": "run-integrity-smoke-report",
@@ -172,7 +170,8 @@ def reset_responses():
 
 def test_only_the_exact_verified_failed_manual_producer_can_be_used_for_reset():
     payload = reset_responses()
-    assert choose_reset_report(payload.__getitem__, REPOSITORY, COMMIT, "1.12.11") == ("4242", "5151")
+    chosen = choose_reset_report(payload.__getitem__, REPOSITORY, COMMIT, "1.12.11")
+    assert chosen == ("4242", "5151")
     with pytest.raises(ValueError, match="stable release version"):
         choose_reset_report(payload.__getitem__, REPOSITORY, COMMIT, "1.12.11.dev1")
     run, jobs, artifacts = list(payload.values())[1:]
@@ -198,7 +197,8 @@ def test_reset_is_default_off_and_guarded_at_the_only_pages_writer():
     deploy = job(VERIFY, "deploy")
     assert "group: github-pages" in deploy
     assert "cancel-in-progress: false" in deploy
-    assert deploy.index("Require the exact prior live Pages deployment") < deploy.index("actions/deploy-pages@")
+    guard_at = deploy.index("Require the exact prior live Pages deployment")
+    assert guard_at < deploy.index("actions/deploy-pages@")
     assert ".immutable == true" in deploy
     assert "EXPECTED_LIVE:" in deploy
     assert 'test "$prior_commit" != "$SOURCE_SHA"' in deploy
