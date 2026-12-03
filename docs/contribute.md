@@ -15,9 +15,13 @@ Independent review follows the
 
 ## License
 
-The repository has no declared project license. Do not infer a license for its
-contents from this documentation work. The externally fetched brand stylesheet
-retains its upstream Apache-2.0 notice. License selection is an owner decision.
+The project's original code and documentation use
+[Apache-2.0](https://github.com/Living-Proof-Labs/livingproof-evaluator-run/blob/main/LICENSE).
+Both Python distributions include the full license. Recorded and generated test
+evidence and its provenance stay in the repository and are not distributed in
+the Python packages. This license does not change terms on any third-party
+material. The separately fetched brand stylesheet retains its upstream
+Apache-2.0 notice, and dependencies retain their own licenses.
 
 ## Reporting limits
 

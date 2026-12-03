@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """Write a Run Integrity result for one evidence manifest or evaluator request.
 
 python -m livingproof_evaluator_run evidence/manifest.json --out result.json

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """pins 1.1.0: the pins a run recorded match the pins its verification lock declares.
 
 The contract (livingproof-evaluator ``schema/integrity/checks/pins.schema.json``, v1.2.0) names

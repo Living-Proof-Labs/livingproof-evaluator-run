@@ -89,3 +89,32 @@ def test_no_forecast_runs_on_a_main_push():
         "(github.event_name == 'pull_request' && github.base_ref == 'main') || "
         "(github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')"
     )
+
+
+def test_release_packages_are_read_only_evidence_for_the_exact_new_tag():
+    package = jobs()["package-release"]
+    assert needs(package) == {"release"}
+    assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in package["if"]
+    for condition in PUBLISHED_AT_THIS_COMMIT:
+        assert condition in package["if"]
+    assert package["permissions"] == {"contents": "read"}
+    checkout, _, build, retain = package["steps"]
+    assert checkout["with"]["ref"] == "${{ needs.release.outputs.commit }}"
+    assert checkout["with"]["persist-credentials"] == "false"
+    assert "refs/tags/$RELEASE_TAG^{commit}" in build["run"]
+    assert '"$RELEASE_VERSION"' in build["run"]
+    assert "tools/check_distributions.sh" in build["run"]
+    assert "upload-artifact@" in retain["uses"]
+    assert "${{ github.sha }}-${{ github.run_attempt }}" in retain["with"]["name"]
+    assert retain["with"]["if-no-files-found"] == "error"
+
+
+def test_required_verify_proves_both_candidate_distributions_before_retaining_results():
+    verify = jobs()["verify"]
+    steps = verify["steps"]
+    candidate = next(
+        i for i, step in enumerate(steps) if "check_distributions.sh" in step.get("run", "")
+    )
+    junit = next(i for i, step in enumerate(steps) if "upload-artifact@" in step.get("uses", ""))
+    assert candidate < junit
+    assert "continue-on-error" not in steps[candidate]

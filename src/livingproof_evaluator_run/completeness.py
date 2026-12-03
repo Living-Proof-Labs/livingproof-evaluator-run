@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """completeness 1.1.0: every planned trial has a recording and observations, and ended on its own.
 
 The contract (livingproof-evaluator ``schema/integrity/checks/completeness.schema.json`` and

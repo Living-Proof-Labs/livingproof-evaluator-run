@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """plan-conformance 1.1.0: the trials that ran are the trials that were planned.
 
 The contract (livingproof-evaluator ``schema/integrity/checks/plan-conformance.schema.json``

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """Run Integrity rows: a state, a label and a detail (livingproof-evaluator-run#77 and #78).
 
 This follows the wording contract in livingproof-capability-report#166, with Art's

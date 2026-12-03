@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """Evaluate completeness, pins, plan-conformance, termination and recording (all 1.1.0)."""
 
 from __future__ import annotations

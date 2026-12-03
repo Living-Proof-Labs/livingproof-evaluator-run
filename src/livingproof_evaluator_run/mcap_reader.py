@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """A small, standalone reader for MCAP recordings.
 
 It opens a recording, says whether it is complete, lists its channels, iterates its messages in
