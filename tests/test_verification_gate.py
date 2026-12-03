@@ -94,3 +94,8 @@ def test_gate_passes_only_on_complete_success():
                 assert (_run_gate(results, event).returncode == 0) is expect_ok, (event, job, bad)
     assert _run_gate({}, "pull_request").returncode != 0
     assert _run_gate({j: "success" for j in GATE_NEEDS}, "issue_comment").returncode != 0
+
+
+def test_workflow_job_names_are_unique():
+    names = _jobs(_text())
+    assert len(names) == len(set(names)), "Duplicate jobs can overwrite release evidence"
