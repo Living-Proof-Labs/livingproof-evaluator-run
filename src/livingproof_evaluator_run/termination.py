@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """termination 1.1.0: every trial that ended on its own records a stop reason the plan allows.
 
 The contract (livingproof-evaluator ``schema/integrity/checks/termination.schema.json`` and

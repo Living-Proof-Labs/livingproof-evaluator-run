@@ -24,6 +24,47 @@ version="${version%-py3-none-any.whl}"
 [[ "${sdist[0]##*/}" = "livingproof_evaluator_run-$version.tar.gz" ]]
 [[ -z "$expected" || "$version" = "$expected" ]]
 
+# Check the archives themselves: the wheel and the source distribution must carry
+# the same license while keeping all checkout fixtures out of the package.
+python3 -I - "$repo/LICENSE" "${wheel[0]}" "${sdist[0]}" <<'PYTHON'
+import hashlib
+import sys
+import tarfile
+import zipfile
+from email.parser import BytesParser
+from pathlib import Path, PurePosixPath
+
+license_path, wheel_path, sdist_path = sys.argv[1:]
+license_bytes = Path(license_path).read_bytes()
+assert hashlib.sha256(license_bytes).hexdigest() == (
+    "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+)
+
+def verify_metadata(data):
+    metadata = BytesParser().parsebytes(data)
+    assert metadata.get_all("License-Expression") == ["Apache-2.0"]
+    assert metadata.get_all("License-File") == ["LICENSE"]
+
+with zipfile.ZipFile(wheel_path) as wheel:
+    metadata_path, = (name for name in wheel.namelist() if name.endswith(".dist-info/METADATA"))
+    info = metadata_path.removesuffix("/METADATA")
+    assert all(name.startswith(("livingproof_evaluator_run/", info + "/"))
+               for name in wheel.namelist())
+    assert wheel.read(info + "/licenses/LICENSE") == license_bytes
+    verify_metadata(wheel.read(metadata_path))
+
+with tarfile.open(sdist_path, "r:gz") as sdist:
+    roots = {PurePosixPath(name).parts[0] for name in sdist.getnames()}
+    root, = roots
+    build_files = {(), ("src",), (".gitignore",), ("LICENSE",), ("PKG-INFO",),
+                   ("README.md",), ("pyproject.toml",)}
+    for name in sdist.getnames():
+        parts = PurePosixPath(name).parts[1:]
+        assert parts in build_files or parts[:2] == ("src", "livingproof_evaluator_run"), name
+    assert sdist.extractfile(f"{root}/LICENSE").read() == license_bytes
+    verify_metadata(sdist.extractfile(f"{root}/PKG-INFO").read())
+PYTHON
+
 # Never import code from the checkout. Its retained fixture is only input data.
 cd "$probe"
 for distribution in "${wheel[0]}" "${sdist[0]}"; do

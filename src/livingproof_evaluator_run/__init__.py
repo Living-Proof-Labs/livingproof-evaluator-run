@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """Run Integrity evaluator: test-system status for a verification run.
 
 Completeness 1.1.0 compares the planned trial count with the observation files present

@@ -1,8 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+
 [project]
 name = "livingproof-evaluator-run"
 dynamic = ["version"]
 description = "Evaluates run infrastructure and evidence suitability for judging robot capabilities."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "mcap==1.6.0",
@@ -29,6 +33,10 @@ source = "vcs"
 [tool.hatch.version.raw-options]
 local_scheme = "no-local-version"
 fallback_version = "0.1.dev0"
+
+# Build only from project-owned package source, not from checkout test recordings.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/livingproof_evaluator_run", "pyproject.toml", "README.md", "LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/livingproof_evaluator_run"]

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """recording 1.2.0: every recording that is present is a usable MCAP file that matches the run.
 
 The contract (livingproof-evaluator ``schema/integrity/checks/recording.schema.json`` and

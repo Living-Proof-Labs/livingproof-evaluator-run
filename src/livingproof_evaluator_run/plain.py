@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 """Plain text for the result descriptor.
 
 The contract's ``descriptor`` plain-text pattern (livingproof-evaluator
