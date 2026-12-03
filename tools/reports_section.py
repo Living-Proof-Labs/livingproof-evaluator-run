@@ -90,10 +90,9 @@ def choose_reset_report(api, repository, commit, version):
     if not COMMIT.fullmatch(commit):
         raise ValueError("Reset requires a full published commit SHA")
     root = f"repos/{repository}/actions"
-    runs = api(
-        f"{root}/workflows/verify.yml/runs"
-        f"?head_sha={commit}&event=push&branch=main&status=completed&per_page=2"
-    ).get("workflow_runs", [])
+    query = f"head_sha={commit}&event=push&branch=main&status=completed&per_page=2"
+    result = api(f"{root}/workflows/verify.yml/runs?{query}")
+    runs = result.get("workflow_runs", [])
     if len(runs) != 1 or not RUN_ID.fullmatch(str(runs[0].get("id", ""))):
         raise ValueError("Reset requires one completed Verify push for the published commit")
     run_id = runs[0]["id"]
@@ -118,10 +117,9 @@ def choose_reset_report(api, repository, commit, version):
         _expect(f"reset job {name!r} commit", job.get("head_sha"), commit)
     failed = {job["name"] for job in jobs if job.get("conclusion") == "failure"}
     terminal = {"success", "skipped", "failure"}
-    if failed != {"manual-release / build"} or any(
-        job.get("status") != "completed" or job.get("conclusion") not in terminal
-        for job in jobs
-    ):
+    incomplete = any(job.get("status") != "completed" for job in jobs)
+    unexpected = any(job.get("conclusion") not in terminal for job in jobs)
+    if failed != {"manual-release / build"} or incomplete or unexpected:
         raise ValueError("Reset refuses unrelated failed jobs")
     result = api(f"{root}/runs/{run_id}/artifacts?per_page=100")
     artifacts = result.get("artifacts", [])
@@ -135,9 +133,8 @@ def choose_reset_report(api, repository, commit, version):
     _expect("reset artifact run", artifact_run.get("id"), run_id)
     _expect("reset artifact commit", artifact_run.get("head_sha"), commit)
     artifact_id = str(artifact.get("id", ""))
-    if not RUN_ID.fullmatch(artifact_id) or not re.fullmatch(
-        r"sha256:[0-9a-f]{64}", artifact.get("digest", "")
-    ):
+    digest = artifact.get("digest", "")
+    if not RUN_ID.fullmatch(artifact_id) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
         raise ValueError("Reset smoke report lacks a valid artifact ID or digest")
     return str(run_id), artifact_id
 
