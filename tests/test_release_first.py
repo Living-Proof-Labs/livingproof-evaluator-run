@@ -15,13 +15,14 @@ import yaml
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "verify.yml"
 VERIFICATION = {"verify", "smoke-proof", "reports-site"}
-PUBLISHED_AT_THIS_COMMIT = (
+DRAFTED_AT_THIS_COMMIT = (
     "needs.release.result == 'success'",
-    "needs.release.outputs.published == 'true'",
+    "needs.release.outputs.draft-created == 'true'",
     "needs.release.outputs.version != ''",
     "needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version)",
     "needs.release.outputs.commit == github.sha",
 )
+PUBLISHED_AT_THIS_COMMIT = (*DRAFTED_AT_THIS_COMMIT, "needs.publish-release.result == 'success'")
 
 
 def jobs():
@@ -36,13 +37,14 @@ def needs(job):
 def test_verification_gates_the_release_not_the_manual():
     release = jobs()["release"]
     assert needs(release) == VERIFICATION
+    assert release["with"] == {"draft-release": "true"}
     assert "needs.manual" not in json.dumps(release)
     assert "semver-version" not in json.dumps(release)
 
 
 def test_the_main_manual_is_built_after_the_release_from_its_outputs():
     manual = jobs()["manual-release"]
-    assert "release" in needs(manual)
+    assert needs(manual) == {"release", "publish-release"}
     assert manual["uses"] == "./.github/workflows/docs.yml"
     assert manual["with"]["version"] == "${{ needs.release.outputs.version }}"
     assert manual["with"]["source-commit"] == "${{ needs.release.outputs.commit }}"
@@ -62,7 +64,7 @@ def test_the_candidate_manual_no_longer_runs_on_a_main_push():
 
 def test_a_main_push_deploys_the_manual_built_after_the_release():
     deploy = jobs()["deploy"]
-    assert {"manual-release", "release"} <= needs(deploy)
+    assert needs(deploy) == {"manual", "manual-release", "release", "publish-release"}
     push = re.search(r"\(github\.event_name == 'push'.*?\)\s*\|\|", deploy["if"], re.DOTALL)
     assert push, deploy["if"]
     for condition in PUBLISHED_AT_THIS_COMMIT:
@@ -91,11 +93,11 @@ def test_no_forecast_runs_on_a_main_push():
     )
 
 
-def test_release_packages_are_read_only_evidence_for_the_exact_new_tag():
+def test_release_packages_are_built_once_as_read_only_evidence_for_the_exact_new_tag():
     package = jobs()["package-release"]
     assert needs(package) == {"release"}
     assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in package["if"]
-    for condition in PUBLISHED_AT_THIS_COMMIT:
+    for condition in DRAFTED_AT_THIS_COMMIT:
         assert condition in package["if"]
     assert package["permissions"] == {"contents": "read"}
     checkout, _, build, retain = package["steps"]
@@ -107,6 +109,36 @@ def test_release_packages_are_read_only_evidence_for_the_exact_new_tag():
     assert "upload-artifact@" in retain["uses"]
     assert "${{ github.sha }}-${{ github.run_attempt }}" in retain["with"]["name"]
     assert retain["with"]["if-no-files-found"] == "error"
+    assert package["outputs"] == {
+        "artifact-id": "${{ steps.retain.outputs.artifact-id }}",
+        "checksum-digest": "${{ steps.package.outputs.checksum-digest }}",
+        "attempt": "${{ github.run_attempt }}",
+    }
+
+
+def test_immutable_attachment_and_pypi_queue_never_gate_pages():
+    graph = jobs()
+    publisher = graph["publish-release"]
+    assert needs(publisher) == {"release", "package-release"}
+    assert publisher["permissions"] == {"contents": "write"}
+    assert "needs.package-release.outputs.attempt == github.run_attempt" in publisher["if"]
+    download, check, publish = publisher["steps"]
+    assert download["with"]["artifact-ids"] == "${{ needs.package-release.outputs.artifact-id }}"
+    assert check["env"]["CHECKSUM_DIGEST"] == "${{ needs.package-release.outputs.checksum-digest }}"
+    assert publish["with"]["asset-policy"] == "strict"
+    assert publish["with"]["assets"].splitlines() == [
+        "dist/livingproof_evaluator_run-*.whl",
+        "dist/livingproof_evaluator_run-*.tar.gz",
+        "dist/SHA256SUMS",
+    ]
+    queue = graph["queue-pypi"]
+    assert "publish-release" in needs(queue)
+    assert "needs.package-release.outputs.attempt == github.run_attempt" in queue["if"]
+    assert queue["steps"][0]["with"]["source-event"] == "push-attempt"
+    assert all(
+        "queue-pypi" not in needs(graph[key])
+        for key in ("release", "publish-release", "manual-release", "deploy", "verification-gate")
+    )
 
 
 def test_required_verify_proves_both_candidate_distributions_before_retaining_results():
