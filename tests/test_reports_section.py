@@ -9,12 +9,20 @@ import os
 from pathlib import Path
 import re
 import sys
+import zipfile
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from reports_section import add_reports, choose_run, place_thresholds  # noqa: E402
+from reports_section import (  # noqa: E402
+    RESET_REQUIRED_JOBS,
+    add_reports,
+    choose_reset_report,
+    choose_run,
+    fetch_reset_report,
+    place_thresholds,
+)
 
 DOCS = (ROOT / ".github/workflows/docs.yml").read_text()
 VERIFY = (ROOT / ".github/workflows/verify.yml").read_text()
@@ -131,6 +139,75 @@ class TestChooseRun:
             choose_run(fake_api(good_run()), REPOSITORY, "main", "")
 
 
+def reset_responses():
+    root = f"repos/{REPOSITORY}/actions"
+    paths = [
+        f"{root}/workflows/verify.yml/runs"
+        f"?head_sha={COMMIT}&event=push&branch=main&status=completed&per_page=2",
+        f"{root}/runs/4242",
+        f"{root}/runs/4242/attempts/1/jobs?per_page=100",
+        f"{root}/runs/4242/artifacts?per_page=100",
+    ]
+    required = dict.fromkeys(RESET_REQUIRED_JOBS, "success")
+    required["manual-release / build"] = "failure"
+    required["manual-release / verify-pages-artifact"] = "skipped"
+    required["deploy"] = "skipped"
+    shared = dict(status="completed", run_id=4242, run_attempt=1, head_sha=COMMIT)
+    jobs = [dict(shared, name=name, conclusion=value) for name, value in sorted(required.items())]
+    artifact = {
+        "id": 5151,
+        "name": "run-integrity-smoke-report",
+        "expired": False,
+        "digest": "sha256:" + "1" * 64,
+        "workflow_run": {"id": 4242, "head_sha": COMMIT},
+    }
+    responses = [
+        {"workflow_runs": [{"id": 4242}]},
+        good_run(conclusion="failure", run_attempt=1),
+        {"jobs": jobs, "total_count": len(jobs)},
+        {"total_count": 1, "artifacts": [artifact]},
+    ]
+    return dict(zip(paths, responses, strict=True))
+
+
+def test_only_the_exact_verified_failed_manual_producer_can_be_used_for_reset():
+    payload = reset_responses()
+    chosen = choose_reset_report(payload.__getitem__, REPOSITORY, COMMIT, "1.12.11")
+    assert chosen == ("4242", "5151", "sha256:" + "1" * 64)
+    with pytest.raises(ValueError, match="stable release version"):
+        choose_reset_report(payload.__getitem__, REPOSITORY, COMMIT, "1.12.11.dev1")
+    run, jobs, artifacts = list(payload.values())[1:]
+    by_name = {job["name"]: job for job in jobs["jobs"]}
+    for option, name, bad_value in [
+        (run, "run_attempt", 2),
+        (run, "head_branch", "feature"),
+        (by_name["Repository verification gate"], "conclusion", "failure"),
+        (by_name["Run Integrity smoke provenance"], "head_sha", "b" * 40),
+        (artifacts["artifacts"][0], "expired", True),
+        (artifacts["artifacts"][0]["workflow_run"], "id", 4243),
+    ]:
+        good_value = option[name]
+        option[name] = bad_value
+        with pytest.raises(ValueError, match="reset|head_branch"):
+            choose_reset_report(payload.__getitem__, REPOSITORY, COMMIT, "1.12.11")
+        option[name] = good_value
+
+
+def test_reset_is_default_off_and_guarded_at_the_only_pages_writer():
+    assert re.search(r"reset_history:\n(?:        .*\n){3}        default: false", VERIFY)
+    assert "reset-history:" not in job(VERIFY, "manual-release")
+    deploy = job(VERIFY, "deploy")
+    assert "group: github-pages" in deploy
+    assert "cancel-in-progress: false" in deploy
+    guard_at = deploy.index("Require the exact prior live Pages deployment")
+    assert guard_at < deploy.index("actions/deploy-pages@")
+    assert ".immutable == true" in deploy
+    assert "EXPECTED_LIVE:" in deploy
+    assert 'test "$prior_commit" != "$SOURCE_SHA"' in deploy
+    reset_digest = "RESET_ARTIFACT_DIGEST: ${{ steps.report-run.outputs.artifact-digest }}"
+    assert reset_digest in job(DOCS, "build")
+
+
 class TestAddReports:
     def test_the_tree_is_copied_into_the_manual_under_reports(self, tmp_path):
         html = site_html(tmp_path)
@@ -205,6 +282,60 @@ def run_folder(parent, uri, thresholds=THRESHOLDS, cited=None):
     ]
     (run / "report.json").write_text(json.dumps({"groups": [{"evaluator": {"files": cites}}]}))
     return run
+
+
+def smoke_bundle(parent, *, bad_path=None):
+    original = parent / "original"
+    run_folder(original, "media/thresholds.json")
+    archive = parent / "original.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        for path in sorted(original.rglob("*")):
+            if path.is_file():
+                zipped.write(path, path.relative_to(original))
+        if bad_path:
+            zipped.writestr(bad_path, b"invalid")
+    return archive.read_bytes()
+
+
+def test_exact_zip_is_read_once_and_the_existing_builder_sees_the_flat_report(tmp_path):
+    payload = smoke_bundle(tmp_path)
+    digest = hashlib.sha256(payload).hexdigest()
+    calls = []
+
+    def download(url, token, path):
+        calls.append((url, token))
+        path.write_bytes(payload)
+        return digest
+
+    path = tmp_path / "artifacts" / "smoke-report"
+    fetch_reset_report(download, REPOSITORY, "test-token", "5151", f"sha256:{digest}", path)
+    url = f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/5151/zip"
+    assert calls == [(url, "test-token")]
+    assert (path / "first/stock/report.json").is_file()
+    assert place_thresholds(path) == [path / "first/stock/media/thresholds.json"]
+
+
+@pytest.mark.parametrize(
+    ("bad_path", "wrong_digest", "expected"),
+    [(None, True, "SHA-256 mismatch"), ("../escaped", False, "Unsafe or duplicate")],
+)
+def test_wrong_zip_bytes_or_unsafe_members_never_create_a_report(
+    tmp_path, bad_path, wrong_digest, expected
+):
+    payload = smoke_bundle(tmp_path, bad_path=bad_path)
+    digest = hashlib.sha256(payload).hexdigest()
+
+    def download(url, token, path):
+        path.write_bytes(payload)
+        return digest
+
+    path = tmp_path / "smoke-report"
+    expected_digest = "a" * 64 if wrong_digest else digest
+    with pytest.raises(ValueError, match=expected):
+        expected_digest = f"sha256:{expected_digest}"
+        fetch_reset_report(download, REPOSITORY, "test-token", "5151", expected_digest, path)
+    assert not path.exists()
+    assert not (tmp_path / "escaped").exists()
 
 
 class TestPlaceThresholds:
