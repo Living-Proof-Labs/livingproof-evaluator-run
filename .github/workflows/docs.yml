@@ -14,6 +14,10 @@ on:
       plan-attempt:
         type: string
         required: true
+      reset-history:
+        description: Reset only the reports index for an explicitly authorized current-main recovery.
+        type: boolean
+        default: false
     outputs:
       pages-commit:
         value: ${{ jobs.build.outputs.pages-commit }}
@@ -88,6 +92,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           EVENT_RUN: ''
+          RESET_HISTORY: ${{ inputs.reset-history }}
+          PUBLISH_VERSION: ${{ inputs.version }}
           PUBLISH_COMMIT: ${{ inputs.source-commit }}
         run: python3 tools/reports_section.py select-run
       - name: Download the Run Integrity smoke report
@@ -97,10 +103,18 @@ jobs:
           name: run-integrity-smoke-report
           path: artifacts/smoke-report
       - name: Download the Run Integrity smoke report from the Verify push
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.reset-history
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: run-integrity-smoke-report
+          path: artifacts/smoke-report
+          run-id: ${{ steps.report-run.outputs.id }}
+          github-token: ${{ github.token }}
+      - name: Download only the original attempt's verified smoke report for the reset
+        if: github.event_name == 'workflow_dispatch' && inputs.reset-history
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.report-run.outputs.artifact-id }}
           path: artifacts/smoke-report
           run-id: ${{ steps.report-run.outputs.id }}
           github-token: ${{ github.token }}
@@ -117,6 +131,7 @@ jobs:
           evaluators: Living-Proof-Labs/livingproof-evaluator-run@${{ github.event.pull_request.head.sha || github.sha }}/livingproof-evaluator.json
           site-url: https://docs.livingprooflabs.com/livingproof-evaluator-run/
           upload-artifact: 'false'
+          reset-history: ${{ inputs.reset-history && 'true' || 'false' }}
       - name: Add the reports section to the checked manual
         if: ((github.event_name != 'workflow_dispatch' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) || github.event_name == 'workflow_dispatch')
         env:
