@@ -18,11 +18,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
+import stat
 import sys
+import tempfile
 import urllib.request
+import zipfile
 
 WORKFLOW_PATH = ".github/workflows/verify.yml"
 WORKFLOW_NAME = "Verify"
@@ -136,7 +139,61 @@ def choose_reset_report(api, repository, commit, version):
     digest = artifact.get("digest", "")
     if not RUN_ID.fullmatch(artifact_id) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
         raise ValueError("Reset smoke report lacks a valid artifact ID or digest")
-    return str(run_id), artifact_id
+    return str(run_id), artifact_id, digest
+
+
+def fetch_reset_report(download, repository, token, artifact_id, digest, destination):
+    """Fetch one exact authentic ZIP; stage flat at the report tree's original root."""
+    if (
+        not token
+        or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository)
+        or not RUN_ID.fullmatch(artifact_id)
+        or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+    ):
+        raise ValueError("Reset smoke archive needs an authenticated repository, ID and digest")
+    destination = Path(destination)
+    if destination.exists():
+        raise ValueError("Reset smoke destination already exists")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    url = f"https://api.github.com/repos/{repository}/actions/artifacts/{artifact_id}/zip"
+    with tempfile.TemporaryDirectory(prefix=".smoke-reset-", dir=destination.parent) as work:
+        bundle = Path(work) / "artifact.zip"
+        if f"sha256:{download(url, token, bundle)}" != digest:
+            raise ValueError("Reset smoke archive SHA-256 mismatch")
+        staging = Path(work) / "staging"
+        staging.mkdir()
+        with zipfile.ZipFile(bundle) as archive:
+            entries = archive.infolist()
+            if len(entries) > 10_000 or sum(item.file_size for item in entries) > 128 * 1024**2:
+                raise ValueError("Reset smoke archive exceeds extraction bounds")
+            seen = set()
+            for item in entries:
+                name = item.orig_filename.removesuffix("/")
+                relative = PurePosixPath(name)
+                mode = stat.S_IFMT(item.external_attr >> 16)
+                expected_mode = stat.S_IFDIR if item.is_dir() else stat.S_IFREG
+                if (
+                    item.orig_filename != item.filename
+                    or not relative.parts
+                    or relative.is_absolute()
+                    or ".." in relative.parts
+                    or str(relative) != name
+                    or re.search(r"[\\:\x00-\x1f\x7f]", name)
+                    or mode not in (0, expected_mode)
+                    or relative in seen
+                ):
+                    raise ValueError("Unsafe or duplicate reset smoke archive path")
+                seen.add(relative)
+                target = staging / relative
+                if item.is_dir():
+                    target.mkdir(parents=True, exist_ok=True)
+                else:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(item) as source, target.open("xb") as output:
+                        shutil.copyfileobj(source, output, 64 * 1024)
+        if not any(staging.rglob("report.json")):
+            raise ValueError("Verified smoke archive has no report tree")
+        staging.rename(destination)
 
 
 def add_reports(html, reports, required=False):
@@ -220,6 +277,26 @@ def place_thresholds(runs):
 
 
 def main(argv):
+    if len(argv) == 2 and argv[0] == "fetch-reset-report":
+        # The workflow loads this exact module from an immutable shared release.
+        from reports_backup import download
+        from reports_restore import SiteError
+
+        env = os.environ
+        _expect("reset event", env.get("GITHUB_EVENT_NAME"), "workflow_dispatch")
+        _expect("reset branch", env.get("GITHUB_REF"), "refs/heads/main")
+        try:
+            fetch_reset_report(
+                download,
+                env["GITHUB_REPOSITORY"],
+                env["GITHUB_TOKEN"],
+                env["RESET_ARTIFACT_ID"],
+                env["RESET_ARTIFACT_DIGEST"],
+                argv[1],
+            )
+        except (OSError, ValueError, zipfile.BadZipFile, SiteError) as error:
+            raise SystemExit(str(error)) from None
+        return
     if len(argv) == 2 and argv[0] == "place-thresholds":
         try:
             for target in place_thresholds(argv[1]):
@@ -241,18 +318,18 @@ def main(argv):
     if argv != ["select-run"]:
         raise SystemExit(
             "usage: reports_section.py select-run | place-thresholds RUNS_DIR | "
-            "add-reports SITE_DIR"
+            "add-reports SITE_DIR | fetch-reset-report DESTINATION"
         )
     env = os.environ
     try:
         api = _api(env["GITHUB_TOKEN"])
         repository, commit = env["GITHUB_REPOSITORY"], env["PUBLISH_COMMIT"]
-        artifact_id = None
+        artifact_id, digest = None, None
         if env.get("RESET_HISTORY") == "true":
             _expect("reset event", env.get("GITHUB_EVENT_NAME"), "workflow_dispatch")
             _expect("reset branch", env.get("GITHUB_REF"), "refs/heads/main")
             version = env["PUBLISH_VERSION"]
-            run_id, artifact_id = choose_reset_report(api, repository, commit, version)
+            run_id, artifact_id, digest = choose_reset_report(api, repository, commit, version)
         else:
             run_id = choose_run(api, repository, commit, env.get("EVENT_RUN", ""))
     except ValueError as error:
@@ -260,7 +337,7 @@ def main(argv):
     with open(env["GITHUB_OUTPUT"], "a") as output:
         output.write(f"id={run_id}\n")
         if artifact_id:
-            output.write(f"artifact-id={artifact_id}\n")
+            output.write(f"artifact-id={artifact_id}\nartifact-digest={digest}\n")
     print(f"Publishing the reports of Verify run {run_id}")
 
 
