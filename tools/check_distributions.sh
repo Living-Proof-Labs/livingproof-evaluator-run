@@ -5,15 +5,22 @@ set -euo pipefail
 shopt -s nullglob
 
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-dist="${1:?usage: check_distributions.sh ABSOLUTE_OUTPUT_DIR [RELEASE_VERSION]}"
+dist="${1:?usage: check_distributions.sh ABSOLUTE_OUTPUT_DIR [RELEASE_VERSION] [verify-only]}"
 expected="${2:-}"
-[[ "$dist" = /* ]]
-mkdir -- "$dist"
+mode="${3:-build}"
+[[ "$dist" = /* && ( "$mode" = build || "$mode" = verify-only ) ]]
+if [[ "$mode" = build ]]; then
+    mkdir -- "$dist"
+else
+    [[ -n "$expected" && -d "$dist" ]]
+fi
 probe="$(mktemp -d)"
 trap 'rm -rf -- "$probe"' EXIT
 
 cd "$repo"
-uv --no-config build --wheel --sdist --no-sources --no-python-downloads --out-dir "$dist"
+if [[ "$mode" = build ]]; then
+    uv --no-config build --wheel --sdist --no-sources --no-python-downloads --out-dir "$dist"
+fi
 wheel=("$dist"/livingproof_evaluator_run-*-py3-none-any.whl)
 sdist=("$dist"/livingproof_evaluator_run-*.tar.gz)
 [[ ${#wheel[@]} -eq 1 && ${#sdist[@]} -eq 1 ]]
@@ -42,6 +49,8 @@ assert hashlib.sha256(license_bytes).hexdigest() == (
 
 def verify_metadata(data):
     metadata = BytesParser().parsebytes(data)
+    assert metadata.get_all("Name") == ["livingproof-evaluator-run"]
+    assert metadata.get_all("Requires-Dist") == ["mcap==1.6.0"]
     assert metadata.get_all("License-Expression") == ["Apache-2.0"]
     assert metadata.get_all("License-File") == ["LICENSE"]
 
@@ -70,7 +79,7 @@ cd "$probe"
 for distribution in "${wheel[0]}" "${sdist[0]}"; do
     envdir="$(mktemp -d "$probe/install.XXXXXX")"
     uv --no-config venv --python 3.12 --no-python-downloads "$envdir"
-    uv --no-config pip install --python "$envdir/bin/python" "$distribution"
+    uv --no-config pip install --index-url https://pypi.org/simple/ --python "$envdir/bin/python" "$distribution"
     uv --no-config pip check --python "$envdir/bin/python"
     "$envdir/bin/python" -I -m livingproof_evaluator_run \
         "$repo/tests/fixtures/completeness/good/manifest.json" --out "$envdir/result.json"
@@ -91,5 +100,7 @@ assert result["integrity"]["run"]["success"] is True
 PYTHON
 done
 
-cd "$dist"
-sha256sum -- "${wheel[0]##*/}" "${sdist[0]##*/}" > SHA256SUMS
+if [[ "$mode" = build ]]; then
+    cd "$dist"
+    sha256sum -- "${wheel[0]##*/}" "${sdist[0]##*/}" > SHA256SUMS
+fi

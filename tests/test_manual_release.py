@@ -108,9 +108,9 @@ def test_ordinary_checks_and_verified_manual_precede_exact_release():
     assert guidelines_pin_drift(writer["uses"], tag) is None
     assert writer["uses"].endswith(f"semantic-release.yml@{tag}")
     assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in writer["if"]
-    assert "with" not in writer
+    assert writer["with"] == {"draft-release": "true"}
     after = jobs["manual-release"]
-    assert after["needs"] == "release"
+    assert set(after["needs"]) == {"release", "publish-release"}
     assert after["with"]["version"] == "${{ needs.release.outputs.version }}"
     assert after["with"]["source-commit"] == "${{ needs.release.outputs.commit }}"
 
@@ -140,7 +140,7 @@ def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
     for key in ("version", "source_commit", "source_dirty", "run_id", "run_attempt"):
         assert repr(key) in readback["run"]
     deploy = workflow("verify.yml")["jobs"]["deploy"]
-    assert set(deploy["needs"]) == {"manual", "manual-release", "release"}
+    assert set(deploy["needs"]) == {"manual", "manual-release", "release", "publish-release"}
     assert deploy["steps"][1]["with"]["artifact_name"] == (
         "${{ needs.manual-release.outputs.pages-name || needs.manual.outputs.pages-name }}"
     )
@@ -152,7 +152,8 @@ def test_no_pr_deploy_and_replay_requires_existing_published_current_main():
     conditional = deploy["if"]
     assert "github.ref == 'refs/heads/main'" in conditional
     assert "github.event_name == 'push'" in conditional
-    assert "needs.release.outputs.published == 'true'" in conditional
+    assert "needs.release.outputs.draft-created == 'true'" in conditional
+    assert "needs.publish-release.result == 'success'" in conditional
     assert "github.event_name == 'workflow_dispatch'" in conditional
     assert "needs.release.result == 'skipped'" in conditional
     assert "pull_request" not in conditional
