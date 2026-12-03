@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import zipfile
 
 import pytest
 
@@ -19,6 +20,7 @@ from reports_section import (  # noqa: E402
     add_reports,
     choose_reset_report,
     choose_run,
+    fetch_reset_report,
     place_thresholds,
 )
 
@@ -171,7 +173,7 @@ def reset_responses():
 def test_only_the_exact_verified_failed_manual_producer_can_be_used_for_reset():
     payload = reset_responses()
     chosen = choose_reset_report(payload.__getitem__, REPOSITORY, COMMIT, "1.12.11")
-    assert chosen == ("4242", "5151")
+    assert chosen == ("4242", "5151", "sha256:" + "1" * 64)
     with pytest.raises(ValueError, match="stable release version"):
         choose_reset_report(payload.__getitem__, REPOSITORY, COMMIT, "1.12.11.dev1")
     run, jobs, artifacts = list(payload.values())[1:]
@@ -202,7 +204,8 @@ def test_reset_is_default_off_and_guarded_at_the_only_pages_writer():
     assert ".immutable == true" in deploy
     assert "EXPECTED_LIVE:" in deploy
     assert 'test "$prior_commit" != "$SOURCE_SHA"' in deploy
-    assert "artifact-ids:" in job(DOCS, "build")
+    reset_digest = "RESET_ARTIFACT_DIGEST: ${{ steps.report-run.outputs.artifact-digest }}"
+    assert reset_digest in job(DOCS, "build")
 
 
 class TestAddReports:
@@ -279,6 +282,60 @@ def run_folder(parent, uri, thresholds=THRESHOLDS, cited=None):
     ]
     (run / "report.json").write_text(json.dumps({"groups": [{"evaluator": {"files": cites}}]}))
     return run
+
+
+def smoke_bundle(parent, *, bad_path=None):
+    original = parent / "original"
+    run_folder(original, "media/thresholds.json")
+    archive = parent / "original.zip"
+    with zipfile.ZipFile(archive, "w") as zipped:
+        for path in sorted(original.rglob("*")):
+            if path.is_file():
+                zipped.write(path, path.relative_to(original))
+        if bad_path:
+            zipped.writestr(bad_path, b"invalid")
+    return archive.read_bytes()
+
+
+def test_exact_zip_is_read_once_and_the_existing_builder_sees_the_flat_report(tmp_path):
+    payload = smoke_bundle(tmp_path)
+    digest = hashlib.sha256(payload).hexdigest()
+    calls = []
+
+    def download(url, token, path):
+        calls.append((url, token))
+        path.write_bytes(payload)
+        return digest
+
+    path = tmp_path / "artifacts" / "smoke-report"
+    fetch_reset_report(download, REPOSITORY, "test-token", "5151", f"sha256:{digest}", path)
+    url = f"https://api.github.com/repos/{REPOSITORY}/actions/artifacts/5151/zip"
+    assert calls == [(url, "test-token")]
+    assert (path / "first/stock/report.json").is_file()
+    assert place_thresholds(path) == [path / "first/stock/media/thresholds.json"]
+
+
+@pytest.mark.parametrize(
+    ("bad_path", "wrong_digest", "expected"),
+    [(None, True, "SHA-256 mismatch"), ("../escaped", False, "Unsafe or duplicate")],
+)
+def test_wrong_zip_bytes_or_unsafe_members_never_create_a_report(
+    tmp_path, bad_path, wrong_digest, expected
+):
+    payload = smoke_bundle(tmp_path, bad_path=bad_path)
+    digest = hashlib.sha256(payload).hexdigest()
+
+    def download(url, token, path):
+        path.write_bytes(payload)
+        return digest
+
+    path = tmp_path / "smoke-report"
+    expected_digest = "a" * 64 if wrong_digest else digest
+    with pytest.raises(ValueError, match=expected):
+        expected_digest = f"sha256:{expected_digest}"
+        fetch_reset_report(download, REPOSITORY, "test-token", "5151", expected_digest, path)
+    assert not path.exists()
+    assert not (tmp_path / "escaped").exists()
 
 
 class TestPlaceThresholds:
