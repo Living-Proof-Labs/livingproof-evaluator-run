@@ -40,6 +40,16 @@ This read-only release check rebuilds and verifies the same versioned manual
 without invoking the release writer. This does not redeploy older commits or
 unpublished tags.
 
+If the old Pages artifact expired and the reports index should intentionally
+start fresh, `reset_history` defaults to false. Opt in only for the latest
+immutable release at current `main`, and set `reset_from` to the prior live
+manual's run ID, attempt, and full source commit, separated by colons. The
+retry uses the release's original successful smoke and verification gates
+even though its downstream manual alone failed. Under the existing Pages lock,
+deploy checks that the exact prior manual is still live. The same reset cannot
+apply to the new manual. Reset replaces the public reports index, not GitHub
+releases or existing artifacts. Ordinary deploys still restore history.
+
 ## Publication prerequisites
 
 A maintainer must enable GitHub Pages with GitHub Actions as the source, ensure
