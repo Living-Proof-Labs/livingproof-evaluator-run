@@ -36,7 +36,17 @@ def _expect(what, found, expected):
         raise ValueError(f"Verify run {what}: expected {expected!r}, found {found!r}")
 
 
-def _check_run(run, repository, commit):
+RESET_REQUIRED_JOBS = {
+    "verify",
+    "Released Reports Action / Run Integrity only / collect",
+    "Run Integrity smoke provenance",
+    "Reports section",
+    "Repository verification gate",
+    "release / release",
+}
+
+
+def _check_run(run, repository, commit, conclusion="success"):
     _expect("name", run.get("name"), WORKFLOW_NAME)
     _expect("path", (run.get("path") or "").split("@")[0], WORKFLOW_PATH)
     _expect("head_sha", run.get("head_sha"), commit)
@@ -45,7 +55,7 @@ def _check_run(run, repository, commit):
     _expect("event", run.get("event"), "push")
     _expect("head_branch", run.get("head_branch"), "main")
     _expect("status", run.get("status"), "completed")
-    _expect("conclusion", run.get("conclusion"), "success")
+    _expect("conclusion", run.get("conclusion"), conclusion)
 
 
 def choose_run(api, repository, commit, event_run=""):
@@ -71,6 +81,64 @@ def choose_run(api, repository, commit, event_run=""):
     run = api(f"repos/{repository}/actions/runs/{run_id}")
     _check_run(run, repository, commit)
     return run_id
+
+
+def choose_reset_report(api, repository, commit, version):
+    """Accept only the original fully verified release whose downstream manual failed."""
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
+        raise ValueError("Reset requires a stable release version")
+    if not COMMIT.fullmatch(commit):
+        raise ValueError("Reset requires a full published commit SHA")
+    root = f"repos/{repository}/actions"
+    runs = api(
+        f"{root}/workflows/verify.yml/runs"
+        f"?head_sha={commit}&event=push&branch=main&status=completed&per_page=2"
+    ).get("workflow_runs", [])
+    if len(runs) != 1 or not RUN_ID.fullmatch(str(runs[0].get("id", ""))):
+        raise ValueError("Reset requires exactly one completed Verify push for the published commit")
+    run_id = runs[0]["id"]
+    run = api(f"{root}/runs/{run_id}")
+    _check_run(run, repository, commit, conclusion="failure")
+    _expect("reset run ID", run.get("id"), run_id)
+    _expect("reset producer attempt", run.get("run_attempt"), 1)
+    result = api(f"{root}/runs/{run_id}/attempts/1/jobs?per_page=100")
+    jobs = result.get("jobs", [])
+    _expect("complete reset producer jobs", len(jobs), result.get("total_count"))
+    names = {job["name"]: job for job in jobs}
+    _expect("unique reset producer jobs", len(names), len(jobs))
+    required = dict.fromkeys(RESET_REQUIRED_JOBS, "success")
+    required["manual-release / build"] = "failure"
+    required["manual-release / verify-pages-artifact"] = "skipped"
+    required["deploy"] = "skipped"
+    for name, conclusion in sorted(required.items()):
+        job = names.get(name, {})
+        _expect(f"reset job {name!r} conclusion", job.get("conclusion"), conclusion)
+        _expect(f"reset job {name!r} run", job.get("run_id"), run_id)
+        _expect(f"reset job {name!r} attempt", job.get("run_attempt", 1), 1)
+        _expect(f"reset job {name!r} commit", job.get("head_sha"), commit)
+    failed = {job["name"] for job in jobs if job.get("conclusion") == "failure"}
+    if failed != {"manual-release / build"} or any(
+        job.get("status") != "completed" or job.get("conclusion") not in {"success", "skipped", "failure"}
+        for job in jobs
+    ):
+        raise ValueError("Reset refuses unrelated failed jobs")
+    result = api(f"{root}/runs/{run_id}/artifacts?per_page=100")
+    artifacts = result.get("artifacts", [])
+    _expect("complete reset producer artifacts", len(artifacts), result.get("total_count"))
+    report = [a for a in artifacts if a.get("name") == "run-integrity-smoke-report"]
+    if len(report) != 1:
+        raise ValueError("Reset requires the unique original Run Integrity smoke report")
+    artifact = report[0]
+    _expect("reset artifact expired", artifact.get("expired"), False)
+    artifact_run = artifact.get("workflow_run") or {}
+    _expect("reset artifact run", artifact_run.get("id"), run_id)
+    _expect("reset artifact commit", artifact_run.get("head_sha"), commit)
+    artifact_id = str(artifact.get("id", ""))
+    if not RUN_ID.fullmatch(artifact_id) or not re.fullmatch(
+        r"sha256:[0-9a-f]{64}", artifact.get("digest", "")
+    ):
+        raise ValueError("Reset smoke report lacks a valid artifact ID or digest")
+    return str(run_id), artifact_id
 
 
 def add_reports(html, reports, required=False):
@@ -179,16 +247,21 @@ def main(argv):
         )
     env = os.environ
     try:
-        run_id = choose_run(
-            _api(env["GITHUB_TOKEN"]),
-            env["GITHUB_REPOSITORY"],
-            env["PUBLISH_COMMIT"],
-            env.get("EVENT_RUN", ""),
-        )
+        api = _api(env["GITHUB_TOKEN"])
+        repository, commit = env["GITHUB_REPOSITORY"], env["PUBLISH_COMMIT"]
+        artifact_id = None
+        if env.get("RESET_HISTORY") == "true":
+            _expect("reset event", env.get("GITHUB_EVENT_NAME"), "workflow_dispatch")
+            _expect("reset branch", env.get("GITHUB_REF"), "refs/heads/main")
+            run_id, artifact_id = choose_reset_report(api, repository, commit, env["PUBLISH_VERSION"])
+        else:
+            run_id = choose_run(api, repository, commit, env.get("EVENT_RUN", ""))
     except ValueError as error:
         raise SystemExit(str(error)) from None
     with open(env["GITHUB_OUTPUT"], "a") as output:
         output.write(f"id={run_id}\n")
+        if artifact_id:
+            output.write(f"artifact-id={artifact_id}\n")
     print(f"Publishing the reports of Verify run {run_id}")
 
 
