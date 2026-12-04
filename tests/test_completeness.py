@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import contract_validation
+from livingproof_evaluator_schema import EXAMPLES_ROOT as _PACKAGE_EXAMPLES
 
 from livingproof_evaluator_run import rows
 
@@ -25,9 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "completeness"
 GOOD = FIXTURES / "good" / "manifest.json"
 MISSING = FIXTURES / "missing-trial" / "manifest.json"
-# The contract's schemas come from the installed livingproof-evaluator; its example requests and
-# results are local fixtures (not schemas).
-EXAMPLES_ROOT = FIXTURES.parent / "contract-examples" / "integrity"
+# The contract's schemas, example requests and results, and reference rules come from the
+# installed livingproof-evaluator package.
+EXAMPLES_ROOT = Path(str(_PACKAGE_EXAMPLES / "integrity"))
 SCHEMA_ROOT = contract_validation.SCHEMA_ROOT
 
 

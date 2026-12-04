@@ -16,7 +16,8 @@ dependencies = [
 dev = [
     "defusedxml==0.7.1",
     "jsonschema==4.26.0",
-    # The contract schemas the conformance tests validate against (#126). src does not use them.
+    # The contract schemas, examples and reference rules the conformance tests use (#126, #141).
+    # src does not use them.
     "livingproof-evaluator==1.17.0",
     "pytest==9.2.0",
     "ruff==0.14.2",

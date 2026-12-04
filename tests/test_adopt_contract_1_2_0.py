@@ -247,7 +247,7 @@ def _random_payload(rng: random.Random) -> dict:
 
 @pytest.mark.parametrize("version", ["1.1.0", "1.0.0"])
 def test_completeness_applicability_equals_the_contract_reference_rule(version: str) -> None:
-    import integrity_rules
+    from livingproof_evaluator_schema import integrity_rules
 
     rng = random.Random(3)
     seen: set[bool] = set()
@@ -260,7 +260,7 @@ def test_completeness_applicability_equals_the_contract_reference_rule(version: 
 
 
 def test_the_default_completeness_version_is_the_current_one() -> None:
-    import integrity_rules
+    from livingproof_evaluator_schema import integrity_rules
 
     unmet = {"evidence": {"plan-conformance": {"preconditions": {"met": False}}}}
     assert completeness_module().COMPLETENESS_VERSION == "1.1.0"

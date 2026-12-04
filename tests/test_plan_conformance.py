@@ -4,7 +4,7 @@ Fail-first coverage for the third Run Integrity check: the plan, the trials and 
 on the trial count and the command speed, ``trials.results[].index`` is exactly 1 to N, and each
 path is ``trials/trial-NN.json`` for its own index. The contract is livingproof-evaluator v1.1.0
 (``schema/integrity/checks/plan-conformance.schema.json``, ``docs/run-integrity.md``). Its
-reference rules (``tests/integrity_rules.py``) are run against ours, case by case.
+reference rules (``livingproof_evaluator_schema.integrity_rules``) are run against ours, case by case.
 
 Fixtures under ``tests/fixtures/plan-conformance``:
 
@@ -642,7 +642,7 @@ def _as_1_1_0(check: dict, request: dict) -> dict:
     its version and gains the ``not_checked`` the reference rule derives from the request."""
     if check["version"] != "1.0.0":
         return check
-    import integrity_rules
+    from livingproof_evaluator_schema import integrity_rules
 
     rule = integrity_rules.plan_conformance(request["integrity"], "1.1.0")
     return {**check, "version": "1.1.0", "not_checked": rule["not_checked"]}
@@ -728,7 +728,7 @@ def test_a_request_with_unmet_preconditions_and_disagreeing_counts_is_not_applic
     assert check["findings"] == []
 
 
-# The reference rules in the contract's tests/integrity_rules.py, against ours.
+# The reference rules in livingproof_evaluator_schema.integrity_rules, against ours.
 
 
 def _random_evidence(rng: random.Random) -> dict:
@@ -768,7 +768,7 @@ def _random_evidence(rng: random.Random) -> dict:
 def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     """Each version against the reference rule of that version (the reference defaults to
     1.1.0, so the version is always passed; livingproof-evaluator#34)."""
-    import integrity_rules
+    from livingproof_evaluator_schema import integrity_rules
 
     from livingproof_evaluator_run import plan_conformance
 
@@ -794,7 +794,7 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
-    import integrity_rules
+    from livingproof_evaluator_schema import integrity_rules
 
     from livingproof_evaluator_run import plan_conformance
 
