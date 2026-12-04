@@ -3,7 +3,7 @@
 Fail-first coverage for the fourth Run Integrity check: every trial that ended on its own
 records a stop reason, and the plan allows it. The contract is livingproof-evaluator v1.1.0
 (``schema/integrity/checks/termination.schema.json``, ``docs/run-integrity.md``). Its reference
-rules (``tests/integrity_rules.py``) are run against ours, case by case.
+rules (``livingproof_evaluator_schema.integrity_rules``) are run against ours, case by case.
 
 Where the evidence comes from, per ``livingproof-hallway-evidence/2.0.0`` as livingproof-sim-mujoco
 writes it:
@@ -707,7 +707,7 @@ def _random_request(rng: random.Random) -> dict:
 def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     """Both versions the contract keeps valid, each against the reference rule of that version.
     The reference defaults to 1.1.0, so the version is always passed (livingproof-evaluator#34)."""
-    import integrity_rules
+    from livingproof_evaluator_schema import integrity_rules
 
     from livingproof_evaluator_run import termination
 
@@ -736,7 +736,7 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
-    import integrity_rules
+    from livingproof_evaluator_schema import integrity_rules
 
     from livingproof_evaluator_run import termination
 
