@@ -83,6 +83,8 @@ for distribution in "${wheel[0]}" "${sdist[0]}"; do
     uv --no-config pip check --python "$envdir/bin/python"
     "$envdir/bin/python" -I -m livingproof_evaluator_run \
         "$repo/tests/fixtures/completeness/good/manifest.json" --out "$envdir/result.json"
+    # The imported evaluator must be the installed archive, not a copy bundled in the image.
+    "$envdir/bin/python" -I "$repo/tools/installed_archive.py"
     "$envdir/bin/python" -I - "$version" "$envdir/result.json" <<'PYTHON'
 import json
 import sys
