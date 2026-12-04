@@ -38,14 +38,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-        with:
-          python-version: "3.12"
-      - run: uv sync --locked
-      - run: uv run --no-sync ruff format --check .
-      - run: mkdir -p artifacts && uv run --no-sync pytest -q --junitxml=artifacts/tests.xml
+      # The released shared Living Proof image (compose.yaml) runs the checks, not the runner's uv.
+      - run: bash tools/in_image.sh uv sync --locked
+      - run: bash tools/in_image.sh uv run --no-sync ruff format --check .
+      - run: bash tools/in_image.sh bash -c 'mkdir -p artifacts && uv run --no-sync pytest -q --junitxml=artifacts/tests.xml'
       - name: Build candidate wheel and source archive; smoke both clean installs
-        run: bash tools/check_distributions.sh "$RUNNER_TEMP/run-integrity-candidate"
+        run: bash tools/in_image.sh bash tools/check_distributions.sh "$RUNNER_TEMP/run-integrity-candidate"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
@@ -129,11 +127,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-        with:
-          python-version: "3.12"
       - name: Build the version the evaluator reports for this commit
-        run: uv sync --locked --no-default-groups
+        run: bash tools/in_image.sh uv sync --locked --no-default-groups
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: run-integrity-smoke-report-plan
@@ -154,7 +149,7 @@ jobs:
           TESTED_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          version="$(uv run --no-sync python -c 'import importlib.metadata as m; print(m.version("livingproof-evaluator-run"))')"
+          version="$(bash tools/in_image.sh uv run --no-sync python -c 'import importlib.metadata as m; print(m.version("livingproof-evaluator-run"))')"
           python3 tools/assert_consumer.py --plan artifacts/smoke-plan/plan.json --reports artifacts/smoke-report --commit "$TESTED_COMMIT" --installed-version "$version" > "$RUNNER_TEMP/proof.json"
           cat "$RUNNER_TEMP/proof.json"
           {
@@ -268,9 +263,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-        with:
-          python-version: '3.12'
       - name: Verify exact release identity and build the distributions
         id: package
         shell: bash
@@ -285,7 +277,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
           test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$SOURCE_COMMIT"
           test -z "$(git status --porcelain --untracked-files=all)"
-          bash tools/check_distributions.sh "$RUNNER_TEMP/run-integrity-release" "$RELEASE_VERSION"
+          bash tools/in_image.sh bash tools/check_distributions.sh "$RUNNER_TEMP/run-integrity-release" "$RELEASE_VERSION"
           digest="$(sha256sum "$RUNNER_TEMP/run-integrity-release/SHA256SUMS" | cut -d ' ' -f 1)"
           printf 'checksum-digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
       - id: retain

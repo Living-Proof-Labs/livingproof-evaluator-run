@@ -59,7 +59,8 @@ jobs:
         uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@179c230099dc0a8516802ca2fd67f466c2a05818 # v9.18.5
       - name: Independently verify and clean-install each original distribution
         shell: bash
-        run: bash tools/check_distributions.sh "$GITHUB_WORKSPACE/pypi-dist" "${RELEASE_TAG#v}" verify-only
+        # In the released shared Living Proof image (compose.yaml), as the checkout owner.
+        run: bash tools/in_image.sh bash tools/check_distributions.sh "$GITHUB_WORKSPACE/pypi-dist" "${RELEASE_TAG#v}" verify-only
       - id: retain
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

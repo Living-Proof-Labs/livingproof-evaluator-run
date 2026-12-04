@@ -100,7 +100,7 @@ def test_release_packages_are_built_once_as_read_only_evidence_for_the_exact_new
     for condition in DRAFTED_AT_THIS_COMMIT:
         assert condition in package["if"]
     assert package["permissions"] == {"contents": "read"}
-    checkout, _, build, retain = package["steps"]
+    checkout, build, retain = package["steps"]
     assert checkout["with"]["ref"] == "${{ needs.release.outputs.commit }}"
     assert checkout["with"]["persist-credentials"] == "false"
     assert "refs/tags/$RELEASE_TAG^{commit}" in build["run"]
