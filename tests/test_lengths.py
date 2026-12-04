@@ -18,7 +18,7 @@ from test_pins import _check
 from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run.plain import DESCRIPTOR_LIMITS, FINDING_LIMITS, MAX_FINDINGS
 
-EXAMPLES = base.CONTRACT / "examples" / "integrity"
+EXAMPLES = base.EXAMPLES_ROOT
 
 
 def _request(tmp_path: Path, trial_ids: list[str]) -> Path:
@@ -30,7 +30,7 @@ def _request(tmp_path: Path, trial_ids: list[str]) -> Path:
 
 
 def test_limits_are_the_kits() -> None:
-    schema = json.loads((base.CONTRACT / "schema" / "descriptor.schema.json").read_text())
+    schema = json.loads((base.SCHEMA_ROOT / "descriptor.schema.json").read_text())
     props = schema["properties"]
     for key, limit in DESCRIPTOR_LIMITS.items():
         assert props[key]["maxLength"] == limit, key

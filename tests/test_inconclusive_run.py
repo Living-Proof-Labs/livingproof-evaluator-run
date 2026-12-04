@@ -15,8 +15,7 @@ import test_completeness as base
 
 from livingproof_evaluator_run import evaluate
 
-KIT = base.CONTRACT
-EXAMPLES = KIT / "examples" / "integrity"
+EXAMPLES = base.EXAMPLES_ROOT
 FORMAT = "livingproof-evaluator-result/1.2.0"
 SKIP = {"recording/findings"}  # a 1.0.0 request that this evaluator rejects as malformed
 
@@ -56,10 +55,8 @@ def _names() -> list[str]:
     )
 
 
-def test_the_contract_is_pinned_at_v1_12_0() -> None:
-    text = (base.ROOT / "tools" / "fetch_contract.py").read_text(encoding="utf-8")
-    assert 'TAG = "v1.12.0"' in text
-    descriptor = _load(KIT / "schema" / "descriptor.schema.json")
+def test_the_installed_contract_carries_descriptor_facts() -> None:
+    descriptor = _load(base.SCHEMA_ROOT / "descriptor.schema.json")
     assert "facts" in descriptor["properties"]
     assert descriptor["properties"]["facts"]["maxItems"] == 50
 

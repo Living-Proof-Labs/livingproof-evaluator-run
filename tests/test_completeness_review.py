@@ -18,7 +18,7 @@ import test_completeness as base
 from livingproof_evaluator_run import evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 
-EXAMPLE = base.CONTRACT / "examples" / "integrity" / "completeness" / "request.json"
+EXAMPLE = base.EXAMPLES_ROOT / "completeness" / "request.json"
 
 
 def _findings(document: dict) -> dict[str, str]:

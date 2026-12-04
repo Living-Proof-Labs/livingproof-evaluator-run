@@ -2,7 +2,6 @@
 .build/
 site/
 __pycache__/
-.livingproof-evaluator/
 artifacts/
 dist/
 *.egg-info/

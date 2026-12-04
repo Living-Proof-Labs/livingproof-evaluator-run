@@ -17,7 +17,7 @@ import test_recording as rt
 
 from livingproof_evaluator_run import evaluate, mcap_reader, recording
 
-EXAMPLE = rt.base.CONTRACT / "examples" / "integrity" / "recording" / "over-limit"
+EXAMPLE = rt.base.EXAMPLES_ROOT / "recording" / "over-limit"
 
 
 def _load(path: Path) -> dict:

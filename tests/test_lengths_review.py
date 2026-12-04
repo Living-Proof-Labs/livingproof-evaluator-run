@@ -19,7 +19,7 @@ from test_pins import _check
 from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run.plain import DESCRIPTOR_LIMITS, FINDING_LIMITS, MAX_FINDINGS
 
-EXAMPLES = base.CONTRACT / "examples" / "integrity"
+EXAMPLES = base.EXAMPLES_ROOT
 
 
 def _request(tmp_path: Path, trial_ids: list[str]) -> Path:
@@ -42,7 +42,7 @@ def _trial_findings(document: dict) -> list[dict]:
 
 def test_every_length_the_kit_sets_on_the_descriptor_is_guarded() -> None:
     # The reverse of test_limits_are_the_kits: a limit the kit adds later must be noticed here.
-    schema = json.loads((base.CONTRACT / "schema" / "descriptor.schema.json").read_text())
+    schema = json.loads((base.SCHEMA_ROOT / "descriptor.schema.json").read_text())
     kit_descriptor = {
         key: value["maxLength"]
         for key, value in schema["properties"].items()

@@ -111,9 +111,7 @@ def test_a_descriptor_the_contract_would_refuse_is_never_written(
 
 
 def test_request_with_a_markup_trial_id_still_conforms(tmp_path: Path) -> None:
-    request = json.loads(
-        (base.CONTRACT / "examples" / "integrity" / "clean" / "request.json").read_text()
-    )
+    request = json.loads((base.EXAMPLES_ROOT / "clean" / "request.json").read_text())
     trials = request["integrity"]["manifest"]["planned_trials"]
     request["integrity"]["manifest"]["planned_trials"] = [*trials, {"id": "trial-<x>\n"}]
     source = tmp_path / "request.json"

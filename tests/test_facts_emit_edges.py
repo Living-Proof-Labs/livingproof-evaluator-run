@@ -19,7 +19,7 @@ import test_completeness as base
 from livingproof_evaluator_run import evaluate, rows
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = base.CONTRACT / "examples" / "integrity"
+EXAMPLES = base.EXAMPLES_ROOT
 writer = importlib.import_module("livingproof_evaluator_run.evaluate")
 spec = importlib.util.spec_from_file_location("consumer", ROOT / "tools/assert_consumer.py")
 consumer = importlib.util.module_from_spec(spec)

@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import importlib
 import json
-import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+
+import contract_validation
 
 from livingproof_evaluator_run import rows
 
@@ -24,7 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "completeness"
 GOOD = FIXTURES / "good" / "manifest.json"
 MISSING = FIXTURES / "missing-trial" / "manifest.json"
-CONTRACT = ROOT / ".livingproof-evaluator"
+# The contract's schemas come from the installed livingproof-evaluator; its example requests and
+# results are local fixtures (not schemas).
+EXAMPLES_ROOT = FIXTURES.parent / "contract-examples" / "integrity"
+SCHEMA_ROOT = contract_validation.SCHEMA_ROOT
 
 
 def _evaluate(manifest: Path, out: Path) -> int:
@@ -34,16 +38,7 @@ def _evaluate(manifest: Path, out: Path) -> int:
 
 
 def _validate(document: dict) -> list[str]:
-    if not (CONTRACT / "tools" / "validate_contract.py").is_file():
-        raise RuntimeError(
-            "livingproof-evaluator v1.1.0 is not checked out at "
-            f"{CONTRACT}. Run: python tools/fetch_contract.py"
-        )
-    sys.path.insert(0, str(CONTRACT / "tests"))
-    sys.path.insert(0, str(CONTRACT / "tools"))
-    from validate_contract import validate_document
-
-    return validate_document(document)
+    return contract_validation.validate_document(document)
 
 
 @contextmanager
