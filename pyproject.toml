@@ -18,7 +18,7 @@ dev = [
     "jsonschema==4.26.0",
     # The contract schemas, examples and reference rules the conformance tests use (#126, #141).
     # src does not use them.
-    "livingproof-evaluator==1.17.0",
+    "livingproof-evaluator==1.17.2",
     "pytest==9.2.0",
     "ruff==0.14.2",
 ]
