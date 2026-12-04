@@ -330,7 +330,7 @@ def test_descriptor_text_stays_within_the_contract_limits(tmp_path: Path) -> Non
 
 
 # The contract's own examples carry manifest and lock pins as sha256 values.
-EXAMPLES = base.CONTRACT / "examples" / "integrity"
+EXAMPLES = base.EXAMPLES_ROOT
 
 
 def _example(name: str, tmp_path: Path) -> dict:
@@ -343,9 +343,6 @@ def _example(name: str, tmp_path: Path) -> dict:
 
 
 def _reference(name: str) -> dict:
-    import sys
-
-    sys.path.insert(0, str(base.CONTRACT / "tests"))
     import integrity_rules
 
     request = json.loads((EXAMPLES / name / "request.json").read_text())

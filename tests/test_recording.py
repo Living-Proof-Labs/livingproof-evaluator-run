@@ -28,7 +28,6 @@ import inspect
 import json
 import random
 import shutil
-import sys
 from pathlib import Path
 
 import pytest
@@ -41,8 +40,8 @@ from livingproof_evaluator_run.__main__ import main
 SRC = Path(__file__).resolve().parent.parent / "src" / "livingproof_evaluator_run"
 EVIDENCE = base.FIXTURES.parent / "termination" / "good"
 REAL = base.FIXTURES.parent / "recording" / "real"
-EXAMPLES = base.CONTRACT / "examples" / "integrity" / "recording"
-SCHEMA = base.CONTRACT / "schema" / "integrity" / "checks" / "recording.schema.json"
+EXAMPLES = base.EXAMPLES_ROOT / "recording"
+SCHEMA = base.SCHEMA_ROOT / "integrity" / "checks" / "recording.schema.json"
 CHECK = "recording"
 CATEGORIES = [
     "mcap-incomplete",
@@ -911,7 +910,6 @@ def _as_1_1_0(check: dict, request: dict) -> dict:
         return check
     if check["version"] == "1.1.0":
         return {**check, "version": "1.2.0"}
-    sys.path.insert(0, str(base.CONTRACT / "tests"))
     import integrity_rules
 
     rule = integrity_rules.recording(request["integrity"], "1.2.0")
@@ -1087,7 +1085,6 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     """Each version against the reference rule of that version (the reference defaults to
     1.1.0, so the version is always passed). At 1.1.0 an inconsistent request is rejected by
     both, and only by both."""
-    sys.path.insert(0, str(base.CONTRACT / "tests"))
     import integrity_rules
 
     recording = module()
@@ -1128,7 +1125,6 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
-    sys.path.insert(0, str(base.CONTRACT / "tests"))
     import integrity_rules
 
     recording = module()

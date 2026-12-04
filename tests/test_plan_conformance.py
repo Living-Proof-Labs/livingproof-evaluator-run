@@ -21,7 +21,6 @@ import copy
 import json
 import random
 import shutil
-import sys
 from pathlib import Path
 
 import pytest
@@ -35,7 +34,7 @@ GOOD = FIXTURES / "good"
 FINDINGS = FIXTURES / "findings"
 UNMET = FIXTURES / "preconditions-unmet"
 REAL = base.FIXTURES.parent / "pins" / "good"
-EXAMPLES = base.CONTRACT / "examples" / "integrity" / "plan-conformance"
+EXAMPLES = base.EXAMPLES_ROOT / "plan-conformance"
 CHECK = "plan-conformance"
 
 
@@ -317,7 +316,7 @@ def test_doctored_run_reports_exactly_what_changed(name: str, tmp_path: Path) ->
 
 def test_every_category_has_a_doctored_case() -> None:
     schema = json.loads(
-        (base.CONTRACT / "schema/integrity/checks/plan-conformance.schema.json").read_text()
+        (base.SCHEMA_ROOT / "integrity/checks/plan-conformance.schema.json").read_text()
     )
     enum = set(schema["properties"]["findings"]["items"]["properties"]["category"]["enum"])
     covered = {category for _, expected, _ in CASES.values() for category, _ in expected}
@@ -607,7 +606,7 @@ def test_command_line_reports_plan_conformance(tmp_path: Path) -> None:
 
 
 def test_the_registry_and_the_enum_name_this_check_and_version() -> None:
-    registry = json.loads((base.CONTRACT / "schema/integrity/checks/registry.json").read_text())
+    registry = json.loads((base.SCHEMA_ROOT / "integrity/checks/registry.json").read_text())
     text = json.dumps(registry)
     assert '"plan-conformance"' in text
     from livingproof_evaluator_run import plan_conformance
@@ -615,7 +614,7 @@ def test_the_registry_and_the_enum_name_this_check_and_version() -> None:
     assert plan_conformance.PLAN_CONFORMANCE_ID == CHECK
     assert plan_conformance.PLAN_CONFORMANCE_VERSION == "1.1.0"
     schema = json.loads(
-        (base.CONTRACT / "schema/integrity/checks/plan-conformance.schema.json").read_text()
+        (base.SCHEMA_ROOT / "integrity/checks/plan-conformance.schema.json").read_text()
     )
     assert plan_conformance.PLAN_CONFORMANCE_VERSION in schema["properties"]["version"]["enum"]
     enum = schema["properties"]["findings"]["items"]["properties"]["category"]["enum"]
@@ -643,7 +642,6 @@ def _as_1_1_0(check: dict, request: dict) -> dict:
     its version and gains the ``not_checked`` the reference rule derives from the request."""
     if check["version"] != "1.0.0":
         return check
-    sys.path.insert(0, str(base.CONTRACT / "tests"))
     import integrity_rules
 
     rule = integrity_rules.plan_conformance(request["integrity"], "1.1.0")
@@ -770,7 +768,6 @@ def _random_evidence(rng: random.Random) -> dict:
 def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     """Each version against the reference rule of that version (the reference defaults to
     1.1.0, so the version is always passed; livingproof-evaluator#34)."""
-    sys.path.insert(0, str(base.CONTRACT / "tests"))
     import integrity_rules
 
     from livingproof_evaluator_run import plan_conformance
@@ -797,7 +794,6 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
-    sys.path.insert(0, str(base.CONTRACT / "tests"))
     import integrity_rules
 
     from livingproof_evaluator_run import plan_conformance

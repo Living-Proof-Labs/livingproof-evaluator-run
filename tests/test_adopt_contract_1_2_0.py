@@ -12,7 +12,6 @@ from __future__ import annotations
 import importlib
 import json
 import random
-import sys
 from pathlib import Path
 
 import pytest
@@ -23,8 +22,7 @@ from livingproof_evaluator_run import evaluate, evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 
 ROOT = base.ROOT
-KIT = base.CONTRACT
-EXAMPLES = KIT / "examples" / "integrity"
+EXAMPLES = base.EXAMPLES_ROOT
 OURS = ("completeness", "pins", "plan-conformance", "termination", "recording")
 
 
@@ -56,16 +54,10 @@ def _ids(check: dict) -> list[tuple[str, str]]:
 # The contract that is checked out, and the versions we claim.
 
 
-def test_the_contract_is_pinned_at_v1_12_0() -> None:
-    text = (ROOT / "tools" / "fetch_contract.py").read_text(encoding="utf-8")
-    assert 'TAG = "v1.12.0"' in text
-    assert "v1.1.0" not in text
-
-
 def test_every_check_is_at_the_version_the_contract_registry_says() -> None:
     from livingproof_evaluator_run import pins, plan_conformance, recording, termination
 
-    registry = _load(KIT / "schema" / "integrity" / "checks" / "registry.json")
+    registry = _load(base.SCHEMA_ROOT / "integrity" / "checks" / "registry.json")
     current = {entry["id"]: entry["version"] for entry in registry["checks"]}
     previous = {entry["id"]: entry.get("previous_versions", []) for entry in registry["checks"]}
     ours = {
@@ -255,7 +247,6 @@ def _random_payload(rng: random.Random) -> dict:
 
 @pytest.mark.parametrize("version", ["1.1.0", "1.0.0"])
 def test_completeness_applicability_equals_the_contract_reference_rule(version: str) -> None:
-    sys.path.insert(0, str(KIT / "tests"))
     import integrity_rules
 
     rng = random.Random(3)
@@ -269,7 +260,6 @@ def test_completeness_applicability_equals_the_contract_reference_rule(version: 
 
 
 def test_the_default_completeness_version_is_the_current_one() -> None:
-    sys.path.insert(0, str(KIT / "tests"))
     import integrity_rules
 
     unmet = {"evidence": {"plan-conformance": {"preconditions": {"met": False}}}}

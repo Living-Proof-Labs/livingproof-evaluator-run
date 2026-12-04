@@ -29,7 +29,7 @@ writer = importlib.import_module("livingproof_evaluator_run.evaluate")
 
 ROOT = Path(__file__).resolve().parents[1]
 G1 = ROOT / "tests" / "fixtures" / "g1-run-46110994356"
-EXAMPLES = base.CONTRACT / "examples" / "integrity"
+EXAMPLES = base.EXAMPLES_ROOT
 FOUR = {"passed", "failed", "not_checked", "setting"}
 KEYS = {"state", "label", "detail"}
 ORDER = {"failed": 0, "passed": 1, "not_checked": 2, "setting": 3}

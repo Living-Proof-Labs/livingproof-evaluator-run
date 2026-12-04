@@ -18,7 +18,7 @@ from test_pins import _check, _copy, _edit
 from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run.plain import VALUE_LIMIT, is_plain, shown
 
-EXAMPLES = base.CONTRACT / "examples" / "integrity"
+EXAMPLES = base.EXAMPLES_ROOT
 
 
 def _cli(folder: Path, tmp_path: Path) -> dict:
@@ -28,7 +28,7 @@ def _cli(folder: Path, tmp_path: Path) -> dict:
 
 
 def test_is_plain_agrees_with_the_kit_pattern_for_every_code_point() -> None:
-    schema = json.loads((base.CONTRACT / "schema" / "descriptor.schema.json").read_text())
+    schema = json.loads((base.SCHEMA_ROOT / "descriptor.schema.json").read_text())
     pattern = schema["$defs"]["plain"]["pattern"]
     # Python's ``$`` also matches before a final newline; anchor with \Z so the comparison is exact.
     assert pattern.endswith("*$")

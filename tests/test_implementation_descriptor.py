@@ -1,12 +1,11 @@
 """The implementation descriptor livingproof-evaluator.json (livingproof-evaluator-run#67).
 
-A loader installs and runs this package from the descriptor alone. The schema copies
-next to ``pin.json`` are livingproof-evaluator's, and ``pin.json`` is the only pin.
+A loader installs and runs this package from the descriptor alone. The descriptor is checked
+against the schemas of the installed livingproof-evaluator package (#126).
 """
 
 from __future__ import annotations
 
-import hashlib
 import importlib.metadata
 import importlib.util
 import json
@@ -15,20 +14,17 @@ import re
 import subprocess
 import sys
 import tomllib
-import urllib.request
 from pathlib import Path
 
-import pytest
+import contract_validation
 from jsonschema import Draft202012Validator
 from packaging.specifiers import SpecifierSet
-from referencing import Registry, Resource
+from referencing import Registry
 
 from livingproof_evaluator_run import identity
 
 ROOT = Path(__file__).resolve().parents[1]
 DESCRIPTOR = ROOT / "livingproof-evaluator.json"
-SCHEMA_DIR = ROOT / "tests" / "fixtures" / "implementation-schema"
-PIN = SCHEMA_DIR / "pin.json"
 README = ROOT / "README.md"
 GOOD = ROOT / "tests" / "fixtures" / "completeness" / "good" / "manifest.json"
 # The evidence folder the suite already runs with tests/fixtures/recording/real.
@@ -49,21 +45,9 @@ def _descriptor() -> dict:
     return _load(DESCRIPTOR)
 
 
-def _pin() -> dict:
-    return _load(PIN)
-
-
 def _registry() -> tuple[dict, Registry]:
-    """The two fixture schemas, keyed by ``$id``, so ``defs.schema.json`` resolves."""
-    resources = []
-    schema = None
-    for name in ("implementation.schema.json", "defs.schema.json"):
-        contents = json.loads((SCHEMA_DIR / name).read_text(encoding="utf-8"))
-        resources.append((contents["$id"], Resource.from_contents(contents)))
-        if name == "implementation.schema.json":
-            schema = contents
-    assert schema is not None
-    return schema, Registry().with_resources(resources)
+    """The installed implementation schema, and a registry that resolves its references."""
+    return contract_validation.load("implementation.schema.json"), contract_validation.registry()
 
 
 def _errors(schema: dict, registry: Registry, instance: dict) -> list:
@@ -156,63 +140,10 @@ def test_offline_validation() -> None:
     descriptor = _descriptor()
     assert _errors(schema, registry, descriptor) == []
 
-    pin = _pin()
-    pinned = set()
-    for rel, digest in pin["files"].items():
-        assert SHA256.fullmatch(digest)
-        fixture = SCHEMA_DIR / Path(rel).name
-        assert hashlib.sha256(fixture.read_bytes()).hexdigest() == digest
-        pinned.add(fixture.name)
-    present = {path.name for path in SCHEMA_DIR.iterdir() if path.name != "pin.json"}
-    assert present == pinned
-    assert TAG.fullmatch(pin["tag"])
-    assert COMMIT.fullmatch(pin["commit"])
-
     other_major = {**descriptor, "result": "livingproof-evaluator-result/2.0.0"}
     assert _errors(schema, registry, other_major)
     extra = {**descriptor, "note": "not in the schema"}
     assert _errors(schema, registry, extra)
-
-
-def test_pin_matches_the_release() -> None:
-    if os.environ.get("LIVINGPROOF_OFFLINE") == "1":
-        if _in_ci():
-            pytest.fail("LIVINGPROOF_OFFLINE=1 must not skip the release pin check in CI")
-        pytest.skip("LIVINGPROOF_OFFLINE=1")
-
-    pin = _pin()
-    remote = f"https://github.com/{pin['repository']}.git"
-    ref = f"refs/tags/{pin['tag']}"
-    peeled_ref = f"{ref}^{{}}"
-    env = os.environ.copy()
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    completed = subprocess.run(
-        ["git", "ls-remote", "--tags", remote, ref, peeled_ref],
-        check=True,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        env=env,
-    )
-    by_name = {}
-    for line in completed.stdout.splitlines():
-        if not line.strip():
-            continue
-        sha, name = line.split("\t", 1)
-        by_name[name] = sha
-    if peeled_ref in by_name:
-        peeled = by_name[peeled_ref]
-    elif list(by_name) == [ref]:
-        peeled = by_name[ref]
-    else:
-        raise AssertionError(completed.stdout)
-    assert peeled == pin["commit"]
-
-    for rel, digest in pin["files"].items():
-        url = f"https://raw.githubusercontent.com/{pin['repository']}/{pin['commit']}/{rel}"
-        with urllib.request.urlopen(url, timeout=60) as response:
-            body = response.read()
-        assert hashlib.sha256(body).hexdigest() == digest
 
 
 def test_descriptor_matches_the_code() -> None:
