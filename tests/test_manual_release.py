@@ -4,13 +4,15 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 RENOVATE = ROOT / "renovate.json"
 GUIDELINES_WORKFLOW = "Living-Proof-Labs/collaboration-guidelines/.github/workflows/"
-PRESET_PREFIX = "github>Living-Proof-Labs/collaboration-guidelines:renovate-preset#"
+GUIDELINES_PRESET = "github>Living-Proof-Labs/collaboration-guidelines:"
+BATCHING_PRESET = f"{GUIDELINES_PRESET}renovate-batching/consumers#"
 PUBLISHED_TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
 FLOATING_TAG = re.compile(r"^v[0-9]+(?:\.[0-9]+)?$")
 EXPECTED_GUIDELINES_WORKFLOWS = {
@@ -28,21 +30,34 @@ def verify_step(job, name):
     return next(step for step in job["steps"] if step.get("name") == name)
 
 
-def adopted_guidelines_tag():
+def adopted_guidelines_tag(config=None):
     """Return the guidelines release this repository currently requires.
 
     Renovate records that pin on the shared preset and updates workflow calls
     in the same change. The test reads it instead of keeping a third copy.
     """
-    config = json.loads(RENOVATE.read_text())
-    tags = [
-        item.removeprefix(PRESET_PREFIX)
-        for item in config["extends"]
-        if item.startswith(PRESET_PREFIX)
-    ]
-    assert len(tags) == 1, tags
-    assert PUBLISHED_TAG.fullmatch(tags[0]), tags[0]
-    return tags[0]
+    if config is None:
+        config = json.loads(RENOVATE.read_text())
+    adopted = [item for item in config["extends"] if item.startswith(GUIDELINES_PRESET)]
+    assert len(adopted) == 1, adopted
+    assert adopted[0].startswith(BATCHING_PRESET), adopted
+    tag = adopted[0].removeprefix(BATCHING_PRESET)
+    assert PUBLISHED_TAG.fullmatch(tag), tag
+    return tag
+
+
+def test_consumer_batching_preset_must_be_unique_and_pinned():
+    tag = "v9.21.0"
+    preset = f"{BATCHING_PRESET}{tag}"
+    assert adopted_guidelines_tag({"extends": [preset]}) == tag
+    for entries in (
+        [],
+        [f"{GUIDELINES_PRESET}renovate-preset#{tag}"],
+        [f"{BATCHING_PRESET}main"],
+        [preset, preset],
+    ):
+        with pytest.raises(AssertionError):
+            adopted_guidelines_tag({"extends": entries})
 
 
 def guidelines_pin_drift(uses, required_tag):

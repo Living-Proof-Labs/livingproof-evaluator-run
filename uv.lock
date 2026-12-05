@@ -97,11 +97,11 @@ wheels = [
 
 [[package]]
 name = "livingproof-evaluator"
-version = "1.17.4"
+version = "1.17.13"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a7/18/fccb6534fb1c24811e2392bf8eb4b9d80fe910f93c373bbc7011b84abd08/livingproof_evaluator-1.17.4.tar.gz", hash = "sha256:44f7765bd69e5f09f8b5cff1078852a32b7ed26678c056d8277752af60660b06", size = 300469, upload-time = "2026-12-04T21:01:35.711Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2f/25/e297df4d6d13ce374502f36c3da247b56b7574df3d4e0c3fb1faf98e4d20/livingproof_evaluator-1.17.13.tar.gz", hash = "sha256:f032cb7e200d3dd6b540fa59e52e927c419bc6fc0ebf5a0ec439449e43dc9d72", size = 301481, upload-time = "2026-12-05T04:39:55.806Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d0/41/a74f90cce04c0f100518947f696ed869fac0d8e778d7e40d604bce75a02a/livingproof_evaluator-1.17.4-py3-none-any.whl", hash = "sha256:4ec8ff01712fb2e2f4113a54c553bd3824ab8630d3d0d664855b478a28ab62e1", size = 214976, upload-time = "2026-12-04T21:01:34.364Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/b9/05ea25bf46b1cad86390a8cad82e3850c213a48b44231ad91a6ebfa7ef1a/livingproof_evaluator-1.17.13-py3-none-any.whl", hash = "sha256:2ff95c6c821e2b4a156e787591efa06be3d61d30efa515e419b94605e23e04ac", size = 214986, upload-time = "2026-12-05T04:39:54.27Z" },
 ]
 
 [[package]]
@@ -125,17 +125,17 @@ docs = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "mcap", specifier = "==1.6.0" }]
+requires-dist = [{ name = "mcap", specifier = ">=1.6.0" }]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "defusedxml", specifier = "==0.7.1" },
-    { name = "jsonschema", specifier = "==4.26.0" },
-    { name = "livingproof-evaluator", specifier = "==1.17.4" },
-    { name = "pytest", specifier = "==9.2.0" },
-    { name = "ruff", specifier = "==0.14.2" },
+    { name = "defusedxml", specifier = ">=0.7.1" },
+    { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "livingproof-evaluator", specifier = ">=1.17.3" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ruff", specifier = ">=0.14.2" },
 ]
-docs = [{ name = "zensical", specifier = "==0.0.73" }]
+docs = [{ name = "zensical", specifier = ">=0.0.73" }]
 
 [[package]]
 name = "lz4"
