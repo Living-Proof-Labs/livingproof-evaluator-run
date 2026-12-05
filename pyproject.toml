@@ -9,25 +9,25 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "mcap==1.6.0",
+    "mcap>=1.6.0",
 ]
 
 [dependency-groups]
 dev = [
-    "defusedxml==0.7.1",
-    "jsonschema==4.26.0",
+    "defusedxml>=0.7.1",
+    "jsonschema>=4.26.0",
     # The contract schemas, examples and reference rules the conformance tests use (#126, #141).
     # src does not use them.
-    "livingproof-evaluator==1.17.3",
-    "pytest==9.2.0",
-    "ruff==0.14.2",
+    "livingproof-evaluator>=1.17.3",
+    "pytest>=9.2.0",
+    "ruff>=0.14.2",
 ]
 docs = [
-    "zensical==0.0.73",
+    "zensical>=0.0.73",
 ]
 
 [build-system]
-requires = ["hatchling==1.33.0", "hatch-vcs==0.5.0"]
+requires = ["hatchling>=1.33.0", "hatch-vcs>=0.5.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]

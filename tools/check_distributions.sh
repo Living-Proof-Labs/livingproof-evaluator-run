@@ -33,26 +33,26 @@ version="${version%-py3-none-any.whl}"
 
 # Check the archives themselves: the wheel and the source distribution must carry
 # the same license while keeping all checkout fixtures out of the package.
-python3 -I - "$repo/LICENSE" "${wheel[0]}" "${sdist[0]}" <<'PYTHON'
+python3 -I - "$repo" "${wheel[0]}" "${sdist[0]}" <<'PYTHON'
 import hashlib
 import sys
 import tarfile
 import zipfile
-from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 
-license_path, wheel_path, sdist_path = sys.argv[1:]
-license_bytes = Path(license_path).read_bytes()
+repo, wheel_path, sdist_path = sys.argv[1:]
+sys.path.insert(0, str(Path(repo) / "tools"))
+from distribution_metadata import declared_dependencies  # noqa: E402
+from distribution_metadata import verify_metadata as verify_declared  # noqa: E402
+
+license_bytes = (Path(repo) / "LICENSE").read_bytes()
 assert hashlib.sha256(license_bytes).hexdigest() == (
     "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
 )
+declared = declared_dependencies(Path(repo) / "pyproject.toml")
 
 def verify_metadata(data):
-    metadata = BytesParser().parsebytes(data)
-    assert metadata.get_all("Name") == ["livingproof-evaluator-run"]
-    assert metadata.get_all("Requires-Dist") == ["mcap==1.6.0"]
-    assert metadata.get_all("License-Expression") == ["Apache-2.0"]
-    assert metadata.get_all("License-File") == ["LICENSE"]
+    verify_declared(data, declared)
 
 with zipfile.ZipFile(wheel_path) as wheel:
     metadata_path, = (name for name in wheel.namelist() if name.endswith(".dist-info/METADATA"))
@@ -94,7 +94,6 @@ from pathlib import Path
 expected, result_file = sys.argv[1:]
 result = json.loads(Path(result_file).read_text())
 assert version("livingproof-evaluator-run") == expected
-assert version("mcap") == "1.6.0"
 assert result["format"] == "livingproof-evaluator-result/1.2.0"
 assert result["evaluator"]["id"] == "livingproof-run-integrity"
 assert result["integrity"]["run"]["test_system_status"] == "COMPLETED"
