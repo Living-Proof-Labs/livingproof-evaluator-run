@@ -2,7 +2,7 @@
 
 """pins 1.1.0: the pins a run recorded match the pins its verification lock declares.
 
-The contract (livingproof-evaluator ``schema/integrity/checks/pins.schema.json``, v1.2.0) names
+The contract (this package's ``contract/schema/integrity/checks/pins.schema.json``, v1.2.0) names
 five subjects: specs, runner, verifier, world and configuration. Each is compared once, from the
 evidence only. Nothing is resolved against GitHub, and nothing here says whether a pin is
 current.

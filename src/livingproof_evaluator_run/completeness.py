@@ -2,7 +2,7 @@
 
 """completeness 1.1.0: every planned trial has a recording and observations, and ended on its own.
 
-The contract (livingproof-evaluator ``schema/integrity/checks/completeness.schema.json`` and
+The contract (this package's ``contract/schema/integrity/checks/completeness.schema.json`` and
 ``docs/run-integrity.md``, v1.2.0) fixes the rule. A planned trial with no evidence is
 ``missing-trial``. A trial whose termination is ``timeout`` or ``crash`` is ``ended-by-timeout`` or
 ``ended-by-crash`` and has no other finding: it is the one report of that ending. Otherwise the

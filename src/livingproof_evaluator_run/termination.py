@@ -2,7 +2,7 @@
 
 """termination 1.1.0: every trial that ended on its own records a stop reason the plan allows.
 
-The contract (livingproof-evaluator ``schema/integrity/checks/termination.schema.json`` and
+The contract (this package's ``contract/schema/integrity/checks/termination.schema.json`` and
 ``docs/run-integrity.md``, v1.2.0) fixes the rule and the vocabulary. A trial that ended on its
 own records exactly one stop reason. A missing reason, one outside the vocabulary, one the plan
 does not allow, and a trial record that disagrees with the manifest are test-system findings.

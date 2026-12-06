@@ -2,7 +2,7 @@
 
 """plan-conformance 1.1.0: the trials that ran are the trials that were planned.
 
-The contract (livingproof-evaluator ``schema/integrity/checks/plan-conformance.schema.json``
+The contract (this package's ``contract/schema/integrity/checks/plan-conformance.schema.json``
 and ``docs/run-integrity.md``, v1.2.0) fixes the rule. The plan's trial count, ``trials.count``,
 the number of ``trials.results`` entries and the lock's own plan trial count agree. The plan's
 ``command_speed`` equals the lock's. ``trials.results[].index`` is exactly 1 to N, and each
