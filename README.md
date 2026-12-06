@@ -2,7 +2,7 @@
 
 Run integrity grows one check at a time. Every time we lose time to something that wasn't the robot, the follow-up is a new integrity check, plus the run that would have caught it.
 
-This repository implements the [Run Integrity](https://github.com/Living-Proof-Labs/livingproof-evaluator/blob/v1.12.0/docs/run-integrity.md) evaluator. It gives a separate opinion on whether anything besides the robot shaped a run. It invalidates the run; it does not grade the robot.
+This repository implements the [Run Integrity](docs/run-integrity.md) evaluator, and owns its contract: the integrity schemas, examples and reference rules ship with this package as `livingproof_evaluator_run.contract`. It gives a separate opinion on whether anything besides the robot shaped a run. It invalidates the run; it does not grade the robot.
 
 The first slice is one check, `completeness` 1.1.0: planned trial count versus observation files present, and `trials.results[].sha256` matching, on `livingproof-hallway-evidence/2.0.0`. With `--media` it also reads the recordings `media.json` lists and reports one that is missing, truncated or empty (`missing-recording`, `truncated-recording`, `empty-recording`); it owns truncation, so `recording` does not judge such a file. It does not detect a `timeout` or a `crash` from an evidence manifest, which records neither; on a `livingproof-evaluator-request` a trial whose `termination` is `timeout` or `crash` is an `ended-by-timeout` or `ended-by-crash` finding.
 

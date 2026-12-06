@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The contract schemas come from the installed livingproof-evaluator package (#126).
+"""The contract schemas come from installed packages (#126, #165).
 
-The real descriptor and a real result are validated against ``SCHEMA_ROOT`` with every
-network connection blocked. Neither the fetched contract checkout nor the vendored
+The generic schemas come from the installed livingproof-evaluator package and the integrity
+schemas from this package's own contract. The real descriptor and a real result are
+validated against them with every network connection blocked. Neither the fetched contract checkout nor the vendored
 implementation-schema copy may come back.
 """
 
@@ -37,14 +38,18 @@ def no_network(monkeypatch):
 def _schemas():
     from livingproof_evaluator_schema import SCHEMA_ROOT
 
+    from livingproof_evaluator_run.contract import SCHEMA_ROOT as INTEGRITY_SCHEMA_ROOT
+
+    def load(name: str) -> dict:
+        root = INTEGRITY_SCHEMA_ROOT if name.startswith("integrity/") else SCHEMA_ROOT
+        return json.loads((root / name).read_text(encoding="utf-8"))
+
     def retrieve(uri: str):
         if not uri.startswith(SCHEMA_ID):
             raise Unretrievable(uri)
-        document = json.loads((SCHEMA_ROOT / uri[len(SCHEMA_ID) :]).read_text(encoding="utf-8"))
-        return Resource.from_contents(document, default_specification=DRAFT202012)
-
-    def load(name: str) -> dict:
-        return json.loads((SCHEMA_ROOT / name).read_text(encoding="utf-8"))
+        return Resource.from_contents(
+            load(uri[len(SCHEMA_ID) :]), default_specification=DRAFT202012
+        )
 
     return load, Registry(retrieve=retrieve)
 

@@ -3,7 +3,7 @@
 Fail-first coverage for the fourth Run Integrity check: every trial that ended on its own
 records a stop reason, and the plan allows it. The contract is livingproof-evaluator v1.1.0
 (``schema/integrity/checks/termination.schema.json``, ``docs/run-integrity.md``). Its reference
-rules (``livingproof_evaluator_schema.integrity_rules``) are run against ours, case by case.
+rules (``livingproof_evaluator_run.contract.integrity_rules``) are run against ours, case by case.
 
 Where the evidence comes from, per ``livingproof-hallway-evidence/2.0.0`` as livingproof-sim-mujoco
 writes it:
@@ -40,7 +40,7 @@ GOOD = FIXTURES / "good"
 REAL = base.FIXTURES.parent / "pins" / "good"
 EXAMPLES = base.EXAMPLES_ROOT / "termination"
 CHECK = "termination"
-SCHEMA = base.SCHEMA_ROOT / "integrity" / "checks" / "termination.schema.json"
+SCHEMA = base.INTEGRITY_SCHEMA_ROOT / "integrity" / "checks" / "termination.schema.json"
 VOCABULARY = {
     "time-limit",
     "mission-done",
@@ -211,7 +211,10 @@ def test_the_vocabulary_and_categories_are_the_contracts() -> None:
     assert termination.TERMINATION_VERSION in schema["properties"]["version"]["enum"]
     assert termination.TERMINATION_VERSION == "1.1.0"
     assert termination.TERMINATION_ID == CHECK
-    assert '"termination"' in (base.SCHEMA_ROOT / "integrity/checks/registry.json").read_text()
+    assert (
+        '"termination"'
+        in (base.INTEGRITY_SCHEMA_ROOT / "integrity/checks/registry.json").read_text()
+    )
 
 
 # Where the plan's allowed list comes from, and the default.
@@ -707,7 +710,7 @@ def _random_request(rng: random.Random) -> dict:
 def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     """Both versions the contract keeps valid, each against the reference rule of that version.
     The reference defaults to 1.1.0, so the version is always passed (livingproof-evaluator#34)."""
-    from livingproof_evaluator_schema import integrity_rules
+    from livingproof_evaluator_run.contract import integrity_rules
 
     from livingproof_evaluator_run import termination
 
@@ -736,7 +739,7 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
-    from livingproof_evaluator_schema import integrity_rules
+    from livingproof_evaluator_run.contract import integrity_rules
 
     from livingproof_evaluator_run import termination
 

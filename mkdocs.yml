@@ -9,6 +9,7 @@ nav:
   - Documentation home: https://docs.livingprooflabs.com/
   - Start here: index.md
   - Verification: verification.md
+  - Run integrity contract: run-integrity.md
   - Latest reports: https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/
   - Contribute: contribute.md
   - Version and source: version.md

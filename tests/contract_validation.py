@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Validate documents against the contract schemas of the installed livingproof-evaluator.
+"""Validate documents against the generic contract plus this repository's integrity shapes.
 
-The schemas come from ``livingproof_evaluator_schema.SCHEMA_ROOT``; nothing is fetched.
-A document is checked against its envelope schema (request or result), and each integrity
-check in a result against the schema its registry entry names.
+The generic envelope schemas (evaluator request and result, descriptor, defs) come from
+``livingproof_evaluator_schema.SCHEMA_ROOT`` of the installed livingproof-evaluator. Every
+integrity schema, ``integrity/**``, comes from this package's own contract,
+``livingproof_evaluator_run.contract.SCHEMA_ROOT`` (#165); nothing is fetched. A document is
+checked against its envelope schema (request or result), and each integrity check in a
+result against the schema its registry entry names.
 """
 
 from __future__ import annotations
@@ -18,12 +21,16 @@ from referencing import Registry, Resource
 from referencing.exceptions import Unretrievable
 from referencing.jsonschema import DRAFT202012
 
+from livingproof_evaluator_run.contract import SCHEMA_ROOT as INTEGRITY_SCHEMA_ROOT
+
 SCHEMA_ID = "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/"
 REGISTRY = "integrity/checks/registry.json"
 
 
 def load(relative: str) -> dict:
-    return json.loads((SCHEMA_ROOT / relative).read_text(encoding="utf-8"))
+    """A schema by its path under ``schema/``: integrity shapes from here, the rest generic."""
+    root = INTEGRITY_SCHEMA_ROOT if relative.startswith("integrity/") else SCHEMA_ROOT
+    return json.loads((root / relative).read_text(encoding="utf-8"))
 
 
 @cache

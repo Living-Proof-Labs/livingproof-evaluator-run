@@ -135,7 +135,7 @@ left out). With no lock in the evidence both lock comparisons are listed, `lock-
 
 On an evaluator request the evidence is `integrity.evidence["plan-conformance"]`, as the
 contract defines it. A request without it reports the check as not applicable. The check
-follows the contract's reference rules (`livingproof_evaluator_schema.integrity_rules`): the
+follows the contract's reference rules (`livingproof_evaluator_run.contract.integrity_rules`): the
 tests run both against 600 generated cases. Seeds do not exist in evidence 2.0.0, so the
 indexes stand for them; if seeds return in a later evidence version that is a new check
 version.
