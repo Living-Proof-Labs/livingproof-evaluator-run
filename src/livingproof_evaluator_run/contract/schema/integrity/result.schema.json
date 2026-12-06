@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/integrity/result.schema.json",
+  "$id": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/result.schema.json",
   "title": "Run integrity result payload",
   "description": "Test-system status for the run and for each planned trial, plus the checks that were reported. success and percentage are the quantitative result. percentage is a share from 0 to 100, and the document has no count of successes out of a count of trials. A failed check marks the run ERROR and INCONCLUSIVE. When no check is applicable the run is INCONCLUSIVE with no percentage (result format 1.2.0). A subject a check did not check is listed in that check's not_checked, outside the denominator of its percentage. This schema has no robot verdict: verdict, grade, pass, and fail are rejected, and finding categories are lowercase slugs.",
   "type": "object",
@@ -20,25 +20,25 @@
       "items": {
         "oneOf": [
           {
-            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/integrity/checks/completeness.schema.json"
+            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/completeness.schema.json"
           },
           {
-            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/integrity/checks/pins.schema.json"
+            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/pins.schema.json"
           },
           {
-            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/integrity/checks/same-input-agreement.schema.json"
+            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/same-input-agreement.schema.json"
           },
           {
-            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/integrity/checks/ci-publisher.schema.json"
+            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/ci-publisher.schema.json"
           },
           {
-            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/integrity/checks/plan-conformance.schema.json"
+            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/plan-conformance.schema.json"
           },
           {
-            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/integrity/checks/termination.schema.json"
+            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/termination.schema.json"
           },
           {
-            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/integrity/checks/recording.schema.json"
+            "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/recording.schema.json"
           }
         ]
       }

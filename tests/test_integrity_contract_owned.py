@@ -11,6 +11,7 @@ livingproof-evaluator.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import shutil
@@ -19,9 +20,13 @@ import sys
 from importlib.resources import files
 from pathlib import Path
 
+import contract_validation
+
 from livingproof_evaluator_run.contract import EXAMPLES_ROOT, SCHEMA_ROOT, integrity_rules
 
 ROOT = Path(__file__).resolve().parents[1]
+RUN_SCHEMA_ID = "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/"
+OLD_INTEGRITY_ID = "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/integrity/"
 # Every test module that reads an integrity schema, example or reference rule.
 READERS = [
     "tests/test_adopt_contract_1_2_0.py",
@@ -87,3 +92,36 @@ def test_integrity_tests_pass_without_the_evaluators_integrity_shapes(tmp_path: 
         text=True,
     )
     assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
+
+
+def _refs(node: object) -> list[str]:
+    if isinstance(node, dict):
+        own = [node["$ref"]] if isinstance(node.get("$ref"), str) else []
+        return own + [ref for value in node.values() for ref in _refs(value)]
+    if isinstance(node, list):
+        return [ref for value in node for ref in _refs(value)]
+    return []
+
+
+def test_the_integrity_schemas_live_in_this_repositorys_namespace() -> None:
+    schemas = sorted(Path(str(SCHEMA_ROOT)).rglob("*.schema.json"))
+    assert len(schemas) == 10
+    for path in schemas:
+        schema = json.loads(path.read_text())
+        relative = path.relative_to(Path(str(SCHEMA_ROOT))).as_posix()
+        assert schema["$id"] == RUN_SCHEMA_ID + relative
+        assert not [ref for ref in _refs(schema) if ref.startswith(OLD_INTEGRITY_ID)], relative
+
+
+def test_the_payload_is_validated_by_the_packaged_schema() -> None:
+    for name in ("request", "result"):
+        document = json.loads((EXAMPLES_ROOT / "integrity/clean" / f"{name}.json").read_text())
+        assert contract_validation.validate_document(document) == []
+        broken = copy.deepcopy(document)
+        broken["integrity"]["verdict"] = "PASS"
+        # The locked generic envelope leaves the payload open; only our schema refuses it.
+        envelope = "evaluator-request" if name == "request" else "evaluator-result"
+        shared = contract_validation.load(f"{envelope}.schema.json")
+        assert contract_validation.schema_errors(shared, broken) == []
+        errors = contract_validation.validate_document(broken)
+        assert errors and all(error.startswith("integrity/") for error in errors), errors

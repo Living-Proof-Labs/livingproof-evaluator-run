@@ -24,6 +24,7 @@ from livingproof_evaluator_run import evaluate_evidence
 ROOT = Path(__file__).resolve().parents[1]
 GOOD = ROOT / "tests" / "fixtures" / "completeness" / "good" / "manifest.json"
 SCHEMA_ID = "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/"
+RUN_SCHEMA_ID = "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/"
 
 
 @pytest.fixture(autouse=True)
@@ -41,12 +42,19 @@ def _schemas():
     from livingproof_evaluator_run.contract import SCHEMA_ROOT as INTEGRITY_SCHEMA_ROOT
 
     def load(name: str) -> dict:
-        root = INTEGRITY_SCHEMA_ROOT if name.startswith("integrity/") else SCHEMA_ROOT
-        return json.loads((root / name).read_text(encoding="utf-8"))
+        if name.startswith(RUN_SCHEMA_ID):
+            return json.loads((INTEGRITY_SCHEMA_ROOT / name[len(RUN_SCHEMA_ID) :]).read_text())
+        return json.loads((SCHEMA_ROOT / name).read_text(encoding="utf-8"))
 
     def retrieve(uri: str):
+        if uri.startswith(RUN_SCHEMA_ID):
+            return Resource.from_contents(load(uri), default_specification=DRAFT202012)
         if not uri.startswith(SCHEMA_ID):
             raise Unretrievable(uri)
+        # The locked generic envelope still $refs its old integrity ids: an open object here,
+        # as livingproof-evaluator#185 makes it. The payload is validated against ours.
+        if uri.startswith(SCHEMA_ID + "integrity/"):
+            return Resource.from_contents({"type": "object"}, default_specification=DRAFT202012)
         return Resource.from_contents(
             load(uri[len(SCHEMA_ID) :]), default_specification=DRAFT202012
         )
@@ -72,6 +80,9 @@ def test_a_real_result_validates_against_the_installed_schema(tmp_path: Path) ->
     assert evaluate_evidence(GOOD, out) == 0
     document = json.loads(out.read_text(encoding="utf-8"))
     assert _errors("evaluator-result.schema.json", document) == []
+    payload = RUN_SCHEMA_ID + "integrity/result.schema.json"
+    assert _errors(payload, document["integrity"]) == []
+    assert _errors(payload, {**document["integrity"], "verdict": "PASS"})
     del document["inputs"]
     assert _errors("evaluator-result.schema.json", document)
 

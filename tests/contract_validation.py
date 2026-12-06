@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Validate documents against the generic contract plus this repository's integrity shapes.
+"""Validate documents: the envelope against the generic contract, the payload against ours.
 
 The generic envelope schemas (evaluator request and result, descriptor, defs) come from
-``livingproof_evaluator_schema.SCHEMA_ROOT`` of the installed livingproof-evaluator. Every
-integrity schema, ``integrity/**``, comes from this package's own contract,
-``livingproof_evaluator_run.contract.SCHEMA_ROOT`` (#165); nothing is fetched. A document is
-checked against its envelope schema (request or result), and each integrity check in a
-result against the schema its registry entry names.
+``livingproof_evaluator_schema.SCHEMA_ROOT`` of the installed livingproof-evaluator. The
+integrity schemas are this package's own contract, ``livingproof_evaluator_run.contract``,
+under this repository's ``$id`` namespace (#165); nothing is fetched.
+
+The locked livingproof-evaluator 1.x envelope still ``$ref``s its old integrity ids
+(``livingproof-evaluator/schema/integrity/...``). The generic contract must not define
+evaluator-specific shapes, so those ids resolve to an open object here, which is what
+livingproof-evaluator#185 makes the payload in the shared schema. The ``integrity`` payload is
+then validated separately against the packaged request or result schema, and each integrity
+check in a result against the schema its registry entry names.
 """
 
 from __future__ import annotations
@@ -24,23 +29,37 @@ from referencing.jsonschema import DRAFT202012
 from livingproof_evaluator_run.contract import SCHEMA_ROOT as INTEGRITY_SCHEMA_ROOT
 
 SCHEMA_ID = "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/"
+RUN_SCHEMA_ID = "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/"
 REGISTRY = "integrity/checks/registry.json"
+# What the generic envelope's old integrity ids stand for until livingproof-evaluator#185.
+OPEN_PAYLOAD = {"type": "object"}
 
 
 def load(relative: str) -> dict:
-    """A schema by its path under ``schema/``: integrity shapes from here, the rest generic."""
-    root = INTEGRITY_SCHEMA_ROOT if relative.startswith("integrity/") else SCHEMA_ROOT
-    return json.loads((root / relative).read_text(encoding="utf-8"))
+    """A generic schema by its path under livingproof-evaluator's ``schema/``."""
+    return json.loads((SCHEMA_ROOT / relative).read_text(encoding="utf-8"))
+
+
+def load_integrity(relative: str) -> dict:
+    """An integrity schema by its path under this package's ``schema/``."""
+    return json.loads((INTEGRITY_SCHEMA_ROOT / relative).read_text(encoding="utf-8"))
+
+
+def resolve(uri: str) -> dict:
+    """The schema document for an ``$id``: ours, generic, or the open stand-in."""
+    if uri.startswith(RUN_SCHEMA_ID):
+        return load_integrity(uri[len(RUN_SCHEMA_ID) :])
+    if uri.startswith(SCHEMA_ID + "integrity/"):
+        return OPEN_PAYLOAD
+    if uri.startswith(SCHEMA_ID):
+        return load(uri[len(SCHEMA_ID) :])
+    raise Unretrievable(uri)
 
 
 @cache
 def registry() -> Registry:
     def retrieve(uri: str):
-        if not uri.startswith(SCHEMA_ID):
-            raise Unretrievable(uri)
-        return Resource.from_contents(
-            load(uri[len(SCHEMA_ID) :]), default_specification=DRAFT202012
-        )
+        return Resource.from_contents(resolve(uri), default_specification=DRAFT202012)
 
     return Registry(retrieve=retrieve)
 
@@ -61,7 +80,7 @@ def _check_errors(document: dict) -> list[str]:
     payload = document.get("integrity")
     if not isinstance(payload, dict):
         return []
-    entries = {entry["id"]: entry for entry in load(REGISTRY)["checks"]}
+    entries = {entry["id"]: entry for entry in load_integrity(REGISTRY)["checks"]}
     errors: list[str] = []
     for index, check in enumerate(payload.get("checks") or []):
         if not isinstance(check, dict):
@@ -75,7 +94,7 @@ def _check_errors(document: dict) -> list[str]:
             errors.append(
                 f"checks/{index}: version {check.get('version')!r} does not match {entry['version']}"
             )
-        schema = load(entry["schema"].removeprefix("schema/"))
+        schema = load_integrity(entry["schema"].removeprefix("schema/"))
         errors.extend(f"checks/{index}: {item}" for item in schema_errors(schema, check))
     return errors
 
@@ -105,6 +124,14 @@ def validate_document(document: dict) -> list[str]:
     fmt = str(document.get("format", ""))
     name = "evaluator-request.schema.json" if "request/" in fmt else "evaluator-result.schema.json"
     errors = schema_errors(load(name), document)
+    if document.get("evaluator", {}).get("kind") == "integrity" and "integrity" in document:
+        payload = (
+            "integrity/request.schema.json" if "request/" in fmt else "integrity/result.schema.json"
+        )
+        errors.extend(
+            f"integrity/{item}"
+            for item in schema_errors(load_integrity(payload), document["integrity"])
+        )
     if "result/" in fmt and document.get("evaluator", {}).get("kind") == "integrity":
         errors.extend(_check_errors(document))
     errors.extend(_inconclusive_with_applicable_errors(document))

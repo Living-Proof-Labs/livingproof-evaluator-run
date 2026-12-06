@@ -1,6 +1,6 @@
 # Run integrity
 
-This contract moved here from [livingproof-evaluator v1.17.24](https://github.com/Living-Proof-Labs/livingproof-evaluator/blob/v1.17.24/docs/run-integrity.md) (#165). Its schemas, examples and reference rules ship with this package as `livingproof_evaluator_run.contract` (`SCHEMA_ROOT`, `EXAMPLES_ROOT`, `integrity_rules`); the shared envelope it refers to stays in livingproof-evaluator.
+This contract moved here from [livingproof-evaluator v1.17.24](https://github.com/Living-Proof-Labs/livingproof-evaluator/blob/v1.17.24/docs/run-integrity.md) (#165). Its schemas, examples and reference rules ship with this package as `livingproof_evaluator_run.contract` (`SCHEMA_ROOT`, `EXAMPLES_ROOT`, `integrity_rules`). The schemas' `$id` values are in this repository's namespace, `https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/`. They validate the `integrity` payload; the shared envelope it refers to stays in livingproof-evaluator.
 
 Run integrity grows one check at a time. Every time we lose time to something that wasn't the robot, the follow-up is a new integrity check, plus the run that would have caught it.
 
