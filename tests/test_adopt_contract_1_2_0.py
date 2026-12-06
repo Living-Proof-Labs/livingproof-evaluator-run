@@ -57,7 +57,7 @@ def _ids(check: dict) -> list[tuple[str, str]]:
 def test_every_check_is_at_the_version_the_contract_registry_says() -> None:
     from livingproof_evaluator_run import pins, plan_conformance, recording, termination
 
-    registry = _load(base.SCHEMA_ROOT / "integrity" / "checks" / "registry.json")
+    registry = _load(base.INTEGRITY_SCHEMA_ROOT / "integrity" / "checks" / "registry.json")
     current = {entry["id"]: entry["version"] for entry in registry["checks"]}
     previous = {entry["id"]: entry.get("previous_versions", []) for entry in registry["checks"]}
     ours = {
@@ -247,7 +247,7 @@ def _random_payload(rng: random.Random) -> dict:
 
 @pytest.mark.parametrize("version", ["1.1.0", "1.0.0"])
 def test_completeness_applicability_equals_the_contract_reference_rule(version: str) -> None:
-    from livingproof_evaluator_schema import integrity_rules
+    from livingproof_evaluator_run.contract import integrity_rules
 
     rng = random.Random(3)
     seen: set[bool] = set()
@@ -260,7 +260,7 @@ def test_completeness_applicability_equals_the_contract_reference_rule(version: 
 
 
 def test_the_default_completeness_version_is_the_current_one() -> None:
-    from livingproof_evaluator_schema import integrity_rules
+    from livingproof_evaluator_run.contract import integrity_rules
 
     unmet = {"evidence": {"plan-conformance": {"preconditions": {"met": False}}}}
     assert completeness_module().COMPLETENESS_VERSION == "1.1.0"

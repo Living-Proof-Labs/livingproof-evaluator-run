@@ -98,6 +98,12 @@ assert result["format"] == "livingproof-evaluator-result/1.2.0"
 assert result["evaluator"]["id"] == "livingproof-run-integrity"
 assert result["integrity"]["run"]["test_system_status"] == "COMPLETED"
 assert result["integrity"]["run"]["success"] is True
+# The integrity contract ships as package data (#165).
+from livingproof_evaluator_run.contract import EXAMPLES_ROOT, SCHEMA_ROOT, integrity_rules
+registry = json.loads((SCHEMA_ROOT / "integrity/checks/registry.json").read_text())
+assert all((SCHEMA_ROOT / c["schema"].removeprefix("schema/")).is_file() for c in registry["checks"])
+assert (EXAMPLES_ROOT / "integrity/clean/result.json").is_file()
+assert callable(integrity_rules.run_summary)
 PYTHON
 done
 
