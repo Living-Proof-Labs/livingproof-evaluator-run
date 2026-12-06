@@ -47,10 +47,28 @@ def _generic_contract_only(tmp_path: Path) -> Path:
     package = Path(str(files("livingproof_evaluator_schema")))
     copy = tmp_path / "site" / "livingproof_evaluator_schema"
     shutil.copytree(package, copy, ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.rmtree(copy / "schema" / "integrity")
-    shutil.rmtree(copy / "examples" / "integrity")
-    (copy / "integrity_rules.py").unlink()
+    # Each may already be gone: livingproof-evaluator#185 removes them from the contract.
+    shutil.rmtree(copy / "schema" / "integrity", ignore_errors=True)
+    shutil.rmtree(copy / "examples" / "integrity", ignore_errors=True)
+    (copy / "integrity_rules.py").unlink(missing_ok=True)
     return copy.parent
+
+
+def test_the_generic_copy_works_once_the_contract_has_no_integrity_shapes(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """The helper still runs against a contract that no longer ships the integrity shapes."""
+    generic = tmp_path / "installed" / "livingproof_evaluator_schema"
+    (generic / "schema").mkdir(parents=True)
+    (generic / "examples").mkdir()
+    (generic / "__init__.py").write_text("")
+    (generic / "schema" / "evaluator-result.schema.json").write_text("{}")
+    monkeypatch.setitem(globals(), "files", lambda name: generic)
+    site = _generic_contract_only(tmp_path / "work")
+    copy = site / "livingproof_evaluator_schema"
+    assert (copy / "schema" / "evaluator-result.schema.json").is_file()
+    assert not (copy / "schema" / "integrity").exists()
+    assert not (copy / "integrity_rules.py").exists()
 
 
 def test_the_package_carries_the_integrity_contract() -> None:
