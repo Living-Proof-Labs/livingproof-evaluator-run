@@ -3,7 +3,7 @@
 Fail-first coverage for the fifth Run Integrity check: each recording that is present is a usable
 MCAP file that agrees with ``media.json`` and with the run evidence. The contract is
 livingproof-evaluator v1.1.0 (``schema/integrity/checks/recording.schema.json``,
-``docs/run-integrity.md``); its reference rules (``livingproof_evaluator_schema.integrity_rules``) are run against ours.
+``docs/run-integrity.md``); its reference rules (``livingproof_evaluator_run.contract.integrity_rules``) are run against ours.
 
 Where the evidence comes from (livingproof-sim-mujoco ``media.py``, capability-verifier
 ``scenario.yml``): the ``media`` job writes ``mcap/trial-NN.mcap`` for every trial and a
@@ -41,7 +41,7 @@ SRC = Path(__file__).resolve().parent.parent / "src" / "livingproof_evaluator_ru
 EVIDENCE = base.FIXTURES.parent / "termination" / "good"
 REAL = base.FIXTURES.parent / "recording" / "real"
 EXAMPLES = base.EXAMPLES_ROOT / "recording"
-SCHEMA = base.SCHEMA_ROOT / "integrity" / "checks" / "recording.schema.json"
+SCHEMA = base.INTEGRITY_SCHEMA_ROOT / "integrity" / "checks" / "recording.schema.json"
 CHECK = "recording"
 CATEGORIES = [
     "mcap-incomplete",
@@ -910,7 +910,7 @@ def _as_1_1_0(check: dict, request: dict) -> dict:
         return check
     if check["version"] == "1.1.0":
         return {**check, "version": "1.2.0"}
-    from livingproof_evaluator_schema import integrity_rules
+    from livingproof_evaluator_run.contract import integrity_rules
 
     rule = integrity_rules.recording(request["integrity"], "1.2.0")
     return {**check, "version": "1.2.0", "not_checked": rule["not_checked"]}
@@ -1085,7 +1085,7 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     """Each version against the reference rule of that version (the reference defaults to
     1.1.0, so the version is always passed). At 1.1.0 an inconsistent request is rejected by
     both, and only by both."""
-    from livingproof_evaluator_schema import integrity_rules
+    from livingproof_evaluator_run.contract import integrity_rules
 
     recording = module()
     rng = random.Random(8)
@@ -1125,7 +1125,7 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
-    from livingproof_evaluator_schema import integrity_rules
+    from livingproof_evaluator_run.contract import integrity_rules
 
     recording = module()
     rng = random.Random(9)

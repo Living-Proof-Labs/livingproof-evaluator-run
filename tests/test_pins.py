@@ -343,7 +343,7 @@ def _example(name: str, tmp_path: Path) -> dict:
 
 
 def _reference(name: str) -> dict:
-    from livingproof_evaluator_schema import integrity_rules
+    from livingproof_evaluator_run.contract import integrity_rules
 
     request = json.loads((EXAMPLES / name / "request.json").read_text())
     return integrity_rules.pins(request["integrity"])

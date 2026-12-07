@@ -2,7 +2,7 @@
 
 """recording 1.2.0: every recording that is present is a usable MCAP file that matches the run.
 
-The contract (livingproof-evaluator ``schema/integrity/checks/recording.schema.json`` and
+The contract (this package's ``contract/schema/integrity/checks/recording.schema.json`` and
 ``docs/run-integrity.md``, v1.2.0) fixes the rule. A recording that is present must hold every
 required channel with messages, have no timestamp that goes backwards, no gap over the limit
 (measured in log-time order), the size and sha256 ``media.json`` records, and the observation

@@ -16,7 +16,8 @@ dependencies = [
 dev = [
     "defusedxml>=0.7.1",
     "jsonschema>=4.26.0",
-    # The contract schemas, examples and reference rules the conformance tests use (#126, #141).
+    # The generic contract schemas (evaluator request and result, descriptor, implementation)
+    # the conformance tests use (#126, #141). The integrity shapes are this package's own (#165).
     # src does not use them.
     "livingproof-evaluator>=1.17.3",
     "pytest>=9.2.0",
