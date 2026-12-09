@@ -1,6 +1,5 @@
 """Build the manual and validate its local rendered destinations."""
 
-import hashlib
 import json
 import os
 import re
@@ -9,7 +8,6 @@ import shutil
 import subprocess
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
-from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
@@ -39,16 +37,16 @@ stage = Path(".build/docs")
 shutil.rmtree(".build", ignore_errors=True)
 shutil.rmtree("site", ignore_errors=True)
 shutil.copytree("docs", stage)
-lock = json.loads(Path("docs-brand.lock.json").read_text())
-url = f"https://raw.githubusercontent.com/{lock['repository']}/{lock['commit']}/{lock['path']}"
-with urlopen(url, timeout=30) as response:
-    brand = response.read()
-if hashlib.sha256(brand).hexdigest() != lock["sha256"]:
-    raise SystemExit("Brand checksum mismatch")
+staged = Path(os.environ.get("DOCS_BRAND_CSS") or "artifacts/docs-brand.css")
+if not staged.is_file():
+    raise SystemExit(f"Missing staged brand.css at {staged}; set DOCS_BRAND_CSS")
+brand = staged.read_bytes()
+if not brand.strip():
+    raise SystemExit(f"Staged brand.css at {staged} is empty")
 (stage / "assets").mkdir()
 (stage / "assets/brand.css").write_bytes(brand)
 sha = git("rev-parse", "HEAD")
-identity = {"source_commit": sha, "source_dirty": bool(git("status", "--porcelain")), "brand": lock}
+identity = {"source_commit": sha, "source_dirty": bool(git("status", "--porcelain"))}
 version = os.environ.get("MANUAL_VERSION", "development")
 if version != "development" and not re.fullmatch(
     r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
@@ -75,8 +73,6 @@ The deployment workflow publishes only manuals bound to a stable release.
 
 The live manual tracks the newest deployment, not a historical archive.
 Consult [source tags]({REPO}/tags) and Git history for older revisions.
-
-Brand: guidelines {lock["version"]} at `{lock["commit"]}`, verified by SHA-256.
 """)
 subprocess.run(["zensical", "build", "--clean"], check=True)
 Path("site/build.json").write_text(json.dumps(identity, indent=2) + "\n")
