@@ -5,15 +5,14 @@ set -euo pipefail
 shopt -s nullglob
 
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-dist="${1:?usage: check_distributions.sh ABSOLUTE_OUTPUT_DIR [RELEASE_VERSION] [verify-only]}"
+dist="${1:?usage: check_distributions.sh ABSOLUTE_OUTPUT_DIR [RELEASE_VERSION] [verify-only|verify-sealed]}"
 expected="${2:-}"
 mode="${3:-build}"
-[[ "$dist" = /* && ( "$mode" = build || "$mode" = verify-only ) ]]
+[[ "$dist" = /* && ( "$mode" = build || "$mode" = verify-only || "$mode" = verify-sealed ) ]]
 if [[ "$mode" = build ]]; then
     mkdir -- "$dist"
 else
     [[ -n "$expected" && -d "$dist" ]]
-    (cd "$dist" && sha256sum --check --strict SHA256SUMS)
 fi
 probe="$(mktemp -d)"
 trap 'rm -rf -- "$probe"' EXIT
@@ -31,6 +30,22 @@ version="${version%-py3-none-any.whl}"
 [[ "$version" =~ ^[0-9]+(\.[0-9]+){2}(\.dev[0-9]+)?$ ]]
 [[ "${sdist[0]##*/}" = "livingproof_evaluator_run-$version.tar.gz" ]]
 [[ -z "$expected" || "$version" = "$expected" ]]
+
+# Candidate and release producers must seal both exact files. The PyPI receiver
+# uses verify-only after prepare_pypi.py authenticates the GitHub release and
+# checks all three original asset hashes, then stages only the wheel and sdist.
+if [[ "$mode" = verify-sealed ]]; then
+    manifest="$dist/SHA256SUMS"
+    if [[ ! -f "$manifest" || -L "$manifest" ]]; then
+        echo "Expected a regular SHA256SUMS for both distributions" >&2
+        exit 1
+    fi
+    checksums="$(cd "$dist" && sha256sum -- "${wheel[0]##*/}" "${sdist[0]##*/}")"
+    if ! printf '%s\n' "$checksums" | cmp -s -- "$manifest" -; then
+        echo "SHA256SUMS does not seal both exact distributions" >&2
+        exit 1
+    fi
+fi
 
 # Check the archives themselves: the wheel and the source distribution must carry
 # the same license while keeping all checkout fixtures out of the package.
