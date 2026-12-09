@@ -13,6 +13,7 @@ if [[ "$mode" = build ]]; then
     mkdir -- "$dist"
 else
     [[ -n "$expected" && -d "$dist" ]]
+    (cd "$dist" && sha256sum --check --strict SHA256SUMS)
 fi
 probe="$(mktemp -d)"
 trap 'rm -rf -- "$probe"' EXIT
@@ -78,9 +79,16 @@ PYTHON
 cd "$probe"
 for distribution in "${wheel[0]}" "${sdist[0]}"; do
     envdir="$(mktemp -d "$probe/install.XXXXXX")"
-    uv --no-config venv --python 3.12 --no-python-downloads "$envdir"
-    uv --no-config pip install --index-url https://pypi.org/simple/ --python "$envdir/bin/python" "$distribution"
-    uv --no-config pip check --python "$envdir/bin/python"
+    if [[ "$version" == *.dev* ]]; then
+        # Candidate forecasts may contain a decimal serial wider than uv supports.
+        python3.12 -m venv "$envdir"
+        "$envdir/bin/python" -m pip install --index-url https://pypi.org/simple/ "$distribution"
+        "$envdir/bin/python" -m pip check
+    else
+        uv --no-config venv --python 3.12 --no-python-downloads "$envdir"
+        uv --no-config pip install --index-url https://pypi.org/simple/ --python "$envdir/bin/python" "$distribution"
+        uv --no-config pip check --python "$envdir/bin/python"
+    fi
     "$envdir/bin/python" -I -m livingproof_evaluator_run \
         "$repo/tests/fixtures/completeness/good/manifest.json" --out "$envdir/result.json"
     # The imported evaluator must be the installed archive, not a copy bundled in the image.

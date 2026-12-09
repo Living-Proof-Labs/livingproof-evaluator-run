@@ -14,7 +14,10 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "build>=1.6.1",
     "defusedxml>=0.7.1",
+    "hatch-vcs>=0.5.0",
+    "hatchling>=1.33.0",
     "jsonschema>=4.26.0",
     # The generic contract schemas (evaluator request and result, descriptor, implementation)
     # the conformance tests use (#126, #141). The integrity shapes are this package's own (#165).

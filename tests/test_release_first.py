@@ -100,18 +100,19 @@ def test_release_packages_are_built_once_as_read_only_evidence_for_the_exact_new
     for condition in DRAFTED_AT_THIS_COMMIT:
         assert condition in package["if"]
     assert package["permissions"] == {"contents": "read"}
-    checkout, build, retain = package["steps"]
-    assert checkout["with"]["ref"] == "${{ needs.release.outputs.commit }}"
+    checkout, _, identity, build, seal, retain = package["steps"]
+    assert checkout["with"]["ref"] == "${{ needs.release.outputs.git-tag }}"
     assert checkout["with"]["persist-credentials"] == "false"
-    assert "refs/tags/$RELEASE_TAG^{commit}" in build["run"]
-    assert '"$RELEASE_VERSION"' in build["run"]
-    assert "tools/check_distributions.sh" in build["run"]
+    assert "refs/tags/$RELEASE_TAG^{commit}" in identity["run"]
+    assert "package-python@" in build["uses"]
+    assert '"$RELEASE_VERSION"' in seal["run"]
+    assert "tools/check_distributions.sh" in seal["run"]
     assert "upload-artifact@" in retain["uses"]
     assert "${{ github.sha }}-${{ github.run_attempt }}" in retain["with"]["name"]
     assert retain["with"]["if-no-files-found"] == "error"
     assert package["outputs"] == {
         "artifact-id": "${{ steps.retain.outputs.artifact-id }}",
-        "checksum-digest": "${{ steps.package.outputs.checksum-digest }}",
+        "checksum-digest": "${{ steps.seal.outputs.checksum-digest }}",
         "attempt": "${{ github.run_attempt }}",
     }
 
