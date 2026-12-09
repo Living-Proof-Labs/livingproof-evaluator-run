@@ -108,6 +108,8 @@ def test_gate_passes_only_on_complete_success():
 def test_workflow_job_names_are_unique():
     names = _jobs(_text())
     assert len(names) == len(set(names)), "Duplicate jobs can overwrite release evidence"
+
+
 def test_system_test_is_non_required_and_uses_pinned_shared_workflow():
     text = _text()
     match = re.search(r"^  system-test:\n((?:[^\n]*\n)*?)(?=^  \S|\Z)", text, re.MULTILINE)
@@ -122,7 +124,9 @@ def test_system_test_is_non_required_and_uses_pinned_shared_workflow():
         system,
         re.MULTILINE,
     )
-    assert use, "system-test must pin Living-Proof-Labs/livingproof/.github/workflows/system-test.yml to a 40-hex SHA and tag comment"
+    assert use, (
+        "system-test must pin Living-Proof-Labs/livingproof/.github/workflows/system-test.yml to a 40-hex SHA and tag comment"
+    )
     gate = _gate_block(text)
     needs = re.search(r"needs: \[([^\]]+)\]", gate).group(1)
     assert "system-test" not in [n.strip() for n in needs.split(",")]
