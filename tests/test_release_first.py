@@ -107,6 +107,7 @@ def test_release_packages_are_built_once_as_read_only_evidence_for_the_exact_new
     assert "package-python@" in build["uses"]
     assert '"$RELEASE_VERSION"' in seal["run"]
     assert "tools/check_distributions.sh" in seal["run"]
+    assert "verify-sealed" in seal["run"]
     assert "upload-artifact@" in retain["uses"]
     assert "${{ github.sha }}-${{ github.run_attempt }}" in retain["with"]["name"]
     assert retain["with"]["if-no-files-found"] == "error"
@@ -150,6 +151,7 @@ def test_required_verify_proves_both_candidate_distributions_before_retaining_re
     )
     junit = next(i for i, step in enumerate(steps) if "upload-artifact@" in step.get("uses", ""))
     assert candidate < junit
+    assert "verify-sealed" in steps[candidate]["run"]
     assert "continue-on-error" not in steps[candidate]
 
 

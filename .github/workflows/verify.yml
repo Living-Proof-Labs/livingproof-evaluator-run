@@ -106,7 +106,7 @@ jobs:
           VERSION: ${{ needs.package-candidate.outputs.version }}
         run: |
           (cd dist && printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum --strict -c -)
-          bash tools/in_image.sh bash tools/check_distributions.sh "$GITHUB_WORKSPACE/dist" "$VERSION" verify-only
+          bash tools/in_image.sh bash tools/check_distributions.sh "$GITHUB_WORKSPACE/dist" "$VERSION" verify-sealed
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}
         with:
@@ -372,7 +372,7 @@ jobs:
           test "$BUILT_VERSION" = "$RELEASE_VERSION"
           test "$WHEEL" = "livingproof_evaluator_run-$RELEASE_VERSION-py3-none-any.whl"
           (cd dist && printf '%s  %s\n' "$WHEEL_SHA256" "$WHEEL" | sha256sum --strict -c -)
-          bash tools/check_distributions.sh "$PWD/dist" "$RELEASE_VERSION" verify-only
+          bash tools/check_distributions.sh "$PWD/dist" "$RELEASE_VERSION" verify-sealed
           digest="$(sha256sum dist/SHA256SUMS)"
           printf 'checksum-digest=%s\n' "${digest%% *}" >> "$GITHUB_OUTPUT"
       - id: retain
