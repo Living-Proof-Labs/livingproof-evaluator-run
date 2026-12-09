@@ -151,3 +151,25 @@ def test_required_verify_proves_both_candidate_distributions_before_retaining_re
     junit = next(i for i, step in enumerate(steps) if "upload-artifact@" in step.get("uses", ""))
     assert candidate < junit
     assert "continue-on-error" not in steps[candidate]
+
+
+def test_packaging_dependents_do_not_inherit_the_intentional_forecast_skip():
+    graph = jobs()
+    # GitHub's default success() can skip descendants even when all direct needs passed.
+    # These jobs use a status function but still refuse failed or skipped direct inputs.
+    for name in (
+        "verify",
+        "smoke",
+        "smoke-proof",
+        "reports-site",
+        "release",
+        "package-release",
+        "publish-release",
+        "queue-pypi",
+        "manual-release",
+    ):
+        block = graph[name]
+        condition = block["if"].removeprefix("${{").strip()
+        assert condition.startswith("!cancelled() &&"), name
+        for dependency in needs(block):
+            assert f"needs.{dependency}.result == 'success'" in condition, (name, dependency)
