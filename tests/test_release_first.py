@@ -100,18 +100,19 @@ def test_release_packages_are_built_once_as_read_only_evidence_for_the_exact_new
     for condition in DRAFTED_AT_THIS_COMMIT:
         assert condition in package["if"]
     assert package["permissions"] == {"contents": "read"}
-    checkout, build, retain = package["steps"]
-    assert checkout["with"]["ref"] == "${{ needs.release.outputs.commit }}"
+    checkout, _, identity, build, seal, retain = package["steps"]
+    assert checkout["with"]["ref"] == "${{ needs.release.outputs.git-tag }}"
     assert checkout["with"]["persist-credentials"] == "false"
-    assert "refs/tags/$RELEASE_TAG^{commit}" in build["run"]
-    assert '"$RELEASE_VERSION"' in build["run"]
-    assert "tools/check_distributions.sh" in build["run"]
+    assert "refs/tags/$RELEASE_TAG^{commit}" in identity["run"]
+    assert "package-python@" in build["uses"]
+    assert '"$RELEASE_VERSION"' in seal["run"]
+    assert "tools/check_distributions.sh" in seal["run"]
     assert "upload-artifact@" in retain["uses"]
     assert "${{ github.sha }}-${{ github.run_attempt }}" in retain["with"]["name"]
     assert retain["with"]["if-no-files-found"] == "error"
     assert package["outputs"] == {
         "artifact-id": "${{ steps.retain.outputs.artifact-id }}",
-        "checksum-digest": "${{ steps.package.outputs.checksum-digest }}",
+        "checksum-digest": "${{ steps.seal.outputs.checksum-digest }}",
         "attempt": "${{ github.run_attempt }}",
     }
 
@@ -150,3 +151,25 @@ def test_required_verify_proves_both_candidate_distributions_before_retaining_re
     junit = next(i for i, step in enumerate(steps) if "upload-artifact@" in step.get("uses", ""))
     assert candidate < junit
     assert "continue-on-error" not in steps[candidate]
+
+
+def test_packaging_dependents_do_not_inherit_the_intentional_forecast_skip():
+    graph = jobs()
+    # GitHub's default success() can skip descendants even when all direct needs passed.
+    # These jobs use a status function but still refuse failed or skipped direct inputs.
+    for name in (
+        "verify",
+        "smoke",
+        "smoke-proof",
+        "reports-site",
+        "release",
+        "package-release",
+        "publish-release",
+        "queue-pypi",
+        "manual-release",
+    ):
+        block = graph[name]
+        condition = block["if"].removeprefix("${{").strip()
+        assert condition.startswith("!cancelled() &&"), name
+        for dependency in needs(block):
+            assert f"needs.{dependency}.result == 'success'" in condition, (name, dependency)
