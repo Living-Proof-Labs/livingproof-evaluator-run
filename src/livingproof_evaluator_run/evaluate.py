@@ -161,9 +161,19 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
                 _finding("missing-trial", trial_id, f"Trial {trial_id} has no trial evidence.")
             )
             trials.append(_trial_status(trial_id, ok=False))
+        elif (digest := _readable_sha256(path)) is None:
+            # The trial file is there but cannot be read (permissions, or any OSError on open or
+            # read): no trial evidence to judge, so missing-trial and not a traceback.
+            findings.append(
+                _finding(
+                    "missing-trial",
+                    trial_id,
+                    f"Trial {trial_id} has a trial file that cannot be read.",
+                )
+            )
+            trials.append(_trial_status(trial_id, ok=False))
         else:
-            digest = _sha256(path)
-            inputs.append(_input("observations", path, uri=recorded))
+            inputs.append({"role": "observations", "uri": recorded, "sha256": digest})
             mine: list[dict] = []
             found = completeness.recording_finding(trial_id, read.state() if read else None)
             if found:
@@ -331,6 +341,14 @@ def _state(trial: dict, key: str) -> object:
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _readable_sha256(path: Path) -> str | None:
+    """The trial file's sha256, or None when it cannot be opened or read (any ``OSError``)."""
+    try:
+        return _sha256(path)
+    except OSError:
+        return None
 
 
 def _input(role: str, path: Path, uri: str | None = None) -> dict:
