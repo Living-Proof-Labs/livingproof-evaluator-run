@@ -118,6 +118,17 @@ def test_a_symlinked_directory_that_leaves_the_folder_is_not_read(tmp_path: Path
     _assert_refused(_result(manifest, tmp_path))
 
 
+def test_a_sibling_folder_sharing_the_prefix_is_not_read(tmp_path: Path) -> None:
+    """L5: ``folder-x`` starts with the string ``folder`` but is outside it."""
+    folder, _ = _evidence(tmp_path)
+    sibling = tmp_path / f"{folder.name}-x"
+    sibling.mkdir()
+    trial = sibling / "trial.json"
+    trial.write_text(OUTSIDE_BODY, encoding="utf-8")
+    manifest = _point(folder, f"../{sibling.name}/trial.json", trial.read_bytes())
+    _assert_refused(_result(manifest, tmp_path))
+
+
 def test_a_symlink_that_stays_inside_the_folder_is_read(tmp_path: Path) -> None:
     folder, _ = _evidence(tmp_path)
     real = folder / "trials" / "hallway" / "trial.json"
