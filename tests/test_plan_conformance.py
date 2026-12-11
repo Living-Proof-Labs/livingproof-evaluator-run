@@ -524,6 +524,8 @@ def test_the_registry_and_the_enum_name_this_check_and_version() -> None:
     )
     text = json.dumps(registry)
     assert '"plan-conformance"' in text
+    entry = next(item for item in registry["checks"] if item["id"] == CHECK)
+    assert entry["version"] == "1.2.0"
     from livingproof_evaluator_run import plan_conformance
 
     assert plan_conformance.PLAN_CONFORMANCE_ID == CHECK
