@@ -13,5 +13,34 @@
     "pip-compile",
     "custom.regex",
     "pep621"
+  ],
+  "packageRules": [
+    {
+      "description": "Move Reports Action, the consumer lock and legacy smoke together in a reviewed migration.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchPackageNames": [
+        "Living-Proof-Labs/verification-reports-action"
+      ],
+      "matchFileNames": [
+        ".github/workflows/docs.yml",
+        ".github/workflows/verify.yml"
+      ],
+      "allowedVersions": "/^v4\\.1\\.2$/"
+    },
+    {
+      "description": "Keep the dev-only Evaluator dependency on the legacy result schema until Run Integrity migrates.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchPackageNames": [
+        "livingproof-evaluator"
+      ],
+      "allowedVersions": "<2"
+    }
   ]
 }

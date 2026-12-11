@@ -22,7 +22,7 @@ dev = [
     # The generic contract schemas (evaluator request and result, descriptor, implementation)
     # the conformance tests use (#126, #141). The integrity shapes are this package's own (#165).
     # src does not use them.
-    "livingproof-evaluator>=1.17.3",
+    "livingproof-evaluator>=1.17.3,<2",
     "pytest>=9.2.0",
     "ruff>=0.14.2",
 ]
