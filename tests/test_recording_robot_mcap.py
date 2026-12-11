@@ -19,8 +19,9 @@ import json
 from pathlib import Path
 
 import pytest
+
 import recordings as rec
-from test_recording import _check, _categories, _doctored, _evidence, _media, _run
+from test_recording import _categories, _check, _doctored, _evidence, _media, _run
 
 ESTIMATED = "/estimated_pose"
 

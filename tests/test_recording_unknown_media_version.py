@@ -10,11 +10,12 @@ from __future__ import annotations
 import json
 
 import pytest
+
 import recordings as rec
-from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run import recording
+from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run.evaluate import _planned_count, _results_by_index, evaluate_evidence
-from test_recording import _check, _categories, _evidence, _media, _run
+from test_recording import _categories, _check, _evidence, _media, _run
 
 PREFIX = "livingproof-hallway-media/"
 

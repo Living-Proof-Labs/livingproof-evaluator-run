@@ -79,6 +79,7 @@ jobs:
       # The released shared Living Proof image (compose.yaml) runs the checks, not the runner's uv.
       - run: bash tools/in_image.sh uv sync --locked
       - run: bash tools/in_image.sh uv run --no-sync ruff format --check .
+      - run: bash tools/in_image.sh uv run --no-sync ruff check .
       - run: bash tools/in_image.sh bash -c 'mkdir -p artifacts && uv run --no-sync pytest -q --junitxml=artifacts/tests.xml --ignore=tests/test_read_release.py'
       # scripts/read-release.sh runs on the runner, which has jq; the image does not. Its tests
       # run there too, with the pytest release the lock holds.

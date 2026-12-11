@@ -17,8 +17,8 @@ import shutil
 from pathlib import Path
 
 import pytest
-import test_completeness as base
 
+import test_completeness as base
 from livingproof_evaluator_run import evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 
@@ -352,7 +352,7 @@ def _reference(name: str) -> dict:
 @pytest.mark.parametrize("name", ["pins", "pins-partial", "pins-not-checked", "pins-none-checked"])
 def test_contract_pins_examples_give_the_example_findings(tmp_path: Path, name: str) -> None:
     expected = json.loads((EXAMPLES / name / "result.json").read_text())
-    want = [c for c in expected["integrity"]["checks"] if c["id"] == "pins"][0]
+    want = next(c for c in expected["integrity"]["checks"] if c["id"] == "pins")
     rule = _reference(name)
     document = _example(name, tmp_path)
     got = _check(document, "pins")
@@ -365,7 +365,7 @@ def test_contract_pins_examples_give_the_example_findings(tmp_path: Path, name: 
     assert all(f["category"] == "hash-mismatch" for f in got["findings"])
     if want["version"] == "1.1.0":
         # Only the summary text is ours.
-        strip = lambda c: {  # noqa: E731
+        strip = lambda c: {
             **c,
             "findings": [{k: v for k, v in f.items() if k != "summary"} for f in c["findings"]],
         }
@@ -379,7 +379,7 @@ def test_version_1_0_0_is_still_selectable_and_gives_the_published_example(name:
     from livingproof_evaluator_run import pins
 
     expected = json.loads((EXAMPLES / name / "result.json").read_text())
-    want = [c for c in expected["integrity"]["checks"] if c["id"] == "pins"][0]
+    want = next(c for c in expected["integrity"]["checks"] if c["id"] == "pins")
     assert want["version"] == "1.0.0"
     request = json.loads((EXAMPLES / name / "request.json").read_text())
     outcome = pins.from_request(request["integrity"], "1.0.0")

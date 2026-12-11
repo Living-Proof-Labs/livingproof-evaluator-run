@@ -20,13 +20,6 @@ from livingproof_evaluator_run import (
     rows,
     termination,
 )
-from livingproof_evaluator_run.plain import (
-    DESCRIPTOR_LIMITS,
-    FINDING_LIMITS,
-    MAX_FINDINGS,
-    is_plain,
-    plain,
-)
 from livingproof_evaluator_run.identity import (
     DESCRIPTOR_KIND,
     DISPLAY_NAME,
@@ -38,6 +31,13 @@ from livingproof_evaluator_run.identity import (
     RESULT_FORMAT,
     TIER,
     package_version,
+)
+from livingproof_evaluator_run.plain import (
+    DESCRIPTOR_LIMITS,
+    FINDING_LIMITS,
+    MAX_FINDINGS,
+    is_plain,
+    plain,
 )
 
 EVIDENCE_FORMAT = "livingproof-hallway-evidence/2.0.0"

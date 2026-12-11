@@ -30,8 +30,8 @@ import shutil
 from pathlib import Path
 
 import pytest
-import test_completeness as base
 
+import test_completeness as base
 from livingproof_evaluator_run import evaluate, evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 
@@ -177,7 +177,7 @@ def test_checks_are_reported_in_order(tmp_path: Path) -> None:
 def test_every_clean_runner_ending_is_allowed_by_default(
     end: str, stop_reason: str, tmp_path: Path
 ) -> None:
-    document, check = _doctored(tmp_path, lambda folder: _set_end(folder, 1, end))
+    _document, check = _doctored(tmp_path, lambda folder: _set_end(folder, 1, end))
     assert check["success"] is True
     assert check["findings"] == []
     from livingproof_evaluator_run import termination
@@ -710,9 +710,8 @@ def _random_request(rng: random.Random) -> dict:
 def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     """Both versions the contract keeps valid, each against the reference rule of that version.
     The reference defaults to 1.1.0, so the version is always passed (livingproof-evaluator#34)."""
-    from livingproof_evaluator_run.contract import integrity_rules
-
     from livingproof_evaluator_run import termination
+    from livingproof_evaluator_run.contract import integrity_rules
 
     rng = random.Random(7)
     seen: set[str] = set()
@@ -739,9 +738,8 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
-    from livingproof_evaluator_run.contract import integrity_rules
-
     from livingproof_evaluator_run import termination
+    from livingproof_evaluator_run.contract import integrity_rules
 
     rng = random.Random(11)
     assert termination.TERMINATION_VERSION == "1.1.0"

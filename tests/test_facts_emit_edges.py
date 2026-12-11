@@ -14,8 +14,8 @@ import json
 from pathlib import Path
 
 import pytest
-import test_completeness as base
 
+import test_completeness as base
 from livingproof_evaluator_run import evaluate, rows
 
 ROOT = Path(__file__).resolve().parents[1]

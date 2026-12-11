@@ -10,11 +10,11 @@ import struct
 from pathlib import Path
 
 import pytest
+
 import recordings as rec
 import test_completeness as base
-from test_recording import _check, _declare, _evidence, _media, _run
-
 from livingproof_evaluator_run import mcap_reader
+from test_recording import _check, _declare, _evidence, _media, _run
 
 MAGIC = b"\x89MCAP0\r\n"
 

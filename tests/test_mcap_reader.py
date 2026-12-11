@@ -18,6 +18,7 @@ import importlib
 from pathlib import Path
 
 import pytest
+
 import recordings as rec
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "livingproof_evaluator_run"
@@ -274,6 +275,7 @@ def test_the_reader_imports_nothing_of_the_check_or_the_result() -> None:
         "array",
         "dataclasses",
         "io",
+        "itertools",
         "lz4",
         "mcap",
         "os",

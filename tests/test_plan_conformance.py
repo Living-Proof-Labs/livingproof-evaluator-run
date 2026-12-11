@@ -24,8 +24,8 @@ import shutil
 from pathlib import Path
 
 import pytest
-import test_completeness as base
 
+import test_completeness as base
 from livingproof_evaluator_run import evaluate, evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 
@@ -657,7 +657,7 @@ def test_the_contract_examples_give_the_contract_check(name: str, tmp_path: Path
     request = _request(name)
     document = _run_request(request, tmp_path)
     expected = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
-    want = [c for c in _checks(expected) if c["id"] == CHECK][0]
+    want = next(c for c in _checks(expected) if c["id"] == CHECK)
     assert _check(document) == _as_1_1_0(want, request)
     assert base._validate(document) == []
 
@@ -668,7 +668,7 @@ def test_version_1_0_0_is_still_selectable_and_gives_the_published_example(name:
 
     request = _request(name)
     expected = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
-    want = [c for c in _checks(expected) if c["id"] == CHECK][0]
+    want = next(c for c in _checks(expected) if c["id"] == CHECK)
     assert want["version"] == "1.0.0"
     outcome = plan_conformance.from_request(request["integrity"], "1.0.0")
     assert outcome.version == "1.0.0"
@@ -770,9 +770,8 @@ def _random_evidence(rng: random.Random) -> dict:
 def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     """Each version against the reference rule of that version (the reference defaults to
     1.1.0, so the version is always passed; livingproof-evaluator#34)."""
-    from livingproof_evaluator_run.contract import integrity_rules
-
     from livingproof_evaluator_run import plan_conformance
+    from livingproof_evaluator_run.contract import integrity_rules
 
     rng = random.Random(1)
     seen: set[str] = set()
@@ -796,9 +795,8 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
-    from livingproof_evaluator_run.contract import integrity_rules
-
     from livingproof_evaluator_run import plan_conformance
+    from livingproof_evaluator_run.contract import integrity_rules
 
     rng = random.Random(2)
     assert plan_conformance.PLAN_CONFORMANCE_VERSION == "1.1.0"

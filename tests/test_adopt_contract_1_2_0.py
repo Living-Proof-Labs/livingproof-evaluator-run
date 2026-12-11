@@ -15,9 +15,9 @@ import random
 from pathlib import Path
 
 import pytest
+
 import recordings as rec
 import test_completeness as base
-
 from livingproof_evaluator_run import evaluate, evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 

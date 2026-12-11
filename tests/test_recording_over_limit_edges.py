@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import bombs
 import pytest
+
+import bombs
 import recordings as rec
 import test_recording as rt
-
 from livingproof_evaluator_run import mcap_reader
 
 

@@ -11,7 +11,6 @@ import shutil
 from pathlib import Path
 
 import test_completeness as base
-
 from livingproof_evaluator_run import evaluate_evidence
 
 PINS_GOOD = base.FIXTURES.parent / "pins" / "good"

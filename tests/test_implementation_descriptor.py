@@ -16,11 +16,12 @@ import sys
 import tomllib
 from pathlib import Path
 
-import contract_validation
+import pytest
 from jsonschema import Draft202012Validator
 from packaging.specifiers import SpecifierSet
 from referencing import Registry
 
+import contract_validation
 from livingproof_evaluator_run import identity
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,7 +74,7 @@ def _expand(arguments: list, values: dict[str, str]) -> list[str]:
             expanded.append(_fill(item, values))
             continue
         if not isinstance(item, dict):
-            raise AssertionError("argument items are strings or {if, then} objects")
+            pytest.fail("argument items are strings or {if, then} objects")
         if item["if"] not in values:
             continue
         then = item["then"]
@@ -81,7 +82,7 @@ def _expand(arguments: list, values: dict[str, str]) -> list[str]:
             raise AssertionError("conditional then must be a non-empty list")
         for part in then:
             if not isinstance(part, str):
-                raise AssertionError("conditional then must be argument strings")
+                pytest.fail("conditional then must be argument strings")
             expanded.append(_fill(part, values))
     return expanded
 
@@ -121,7 +122,7 @@ def _allowed_minors(requires: str) -> list[str]:
     spec = SpecifierSet(requires)
     found = []
     for major in range(3, 5):
-        for minor in range(0, 40):
+        for minor in range(40):
             series = f"{major}.{minor}"
             if any(spec.contains(f"{series}.{micro}") for micro in range(20)):
                 found.append(series)
