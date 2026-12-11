@@ -294,7 +294,9 @@ def from_evidence(
         if outcome.referrals:
             return _not_applicable(outcome, "the trial did not run as planned (outcome ERROR)")
         return _not_applicable(
-            outcome, "no trial has usable evidence to judge; completeness reports why"
+            outcome,
+            "no trial evidence was judged: completeness found none usable, "
+            "or the run's preconditions were unmet",
         )
     if note:
         outcome.notes.append(note)

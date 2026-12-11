@@ -38,8 +38,12 @@ is a result, not a failure of the smoke.
   **No trial count, and a manifest with no trial.** Run Integrity reads no trial count.
   livingproof-verifier 13 records the run's one trial as `trial: {name, path, sha256, outcome}`
   and drops the planned and recorded counts, and a manifest without them is judged on its named
-  trial. Until [#193](https://github.com/Living-Proof-Labs/livingproof-evaluator-run/pull/193) a
-  manifest with no count was refused (exit 2, no result). It no longer is. A manifest that names no
+  trial. Before that, a manifest with no count was never judged: Run Integrity 1.17.3 stopped on
+  it with a `ValueError` traceback (exit 1), and
+  [#193](https://github.com/Living-Proof-Labs/livingproof-evaluator-run/pull/193) (1.17.4) turned
+  that into a refusal (exit 2, no result). From 3.0.0
+  ([#192](https://github.com/Living-Proof-Labs/livingproof-evaluator-run/pull/192)) the refusal is
+  gone. A manifest that names no
   trial, or whose `trial.name` is empty or blank (a verifier run without a simulator records the
   configured manifest as it is), is the contract's `missing-trial-name` finding with no trial id:
   a schema-valid ERROR result with one `unnamed` trial row, exit 0, whatever the run's
