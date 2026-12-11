@@ -11,6 +11,8 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -110,7 +112,14 @@ def test_a_missing_or_empty_name_is_a_finding_and_not_a_pass(tmp_path: Path) -> 
         assert check["findings"][0]["category"] == "missing-trial-name"
         assert "trial_id" not in check["findings"][0]
         assert result["integrity"]["run"]["test_system_status"] == "ERROR"
-        assert result["integrity"]["trials"] == []
+        assert result["integrity"]["trials"] == [
+            {
+                "id": "unnamed",
+                "test_system_status": "ERROR",
+                "success": False,
+                "percentage": 0,
+            }
+        ]
         assert "trial-01" not in _text(result)
         assert base._validate(result) == []
 
@@ -157,6 +166,92 @@ def test_the_digest_and_the_outcome_are_still_checked(tmp_path: Path) -> None:
     stop = _check(outcome, "termination")["findings"][0]
     assert stop["category"] == "stop-reason-mismatch"
     assert stop["trial_id"] == NAME
+
+
+def _evaluator_result_errors(document: dict) -> list[str]:
+    """The action's evaluator-result schema, with this package's integrity shapes.
+
+    The smoke loader pins an envelope whose ``trials`` array must be non-empty. An empty
+    array is the refusal ``[] should be non-empty``.
+    """
+    from jsonschema import Draft202012Validator
+    from referencing import Registry, Resource
+    from referencing.jsonschema import DRAFT202012
+
+    import contract_validation
+
+    schema = contract_validation.load("evaluator-result.schema.json")
+    integrity = contract_validation.load_integrity("integrity/result.schema.json")
+    # The smoke loader's envelope requires this even if a local copy relaxes it.
+    integrity["properties"]["trials"]["minItems"] = 1
+    result_id = contract_validation.SCHEMA_ID + "integrity/result.schema.json"
+
+    def retrieve(uri: str):
+        bare = uri.split("#", 1)[0]
+        body = integrity if bare == result_id else contract_validation.resolve(bare)
+        return Resource.from_contents(body, default_specification=DRAFT202012)
+
+    registry = Registry(retrieve=retrieve)
+    return [
+        f"{'/'.join(map(str, error.absolute_path)) or '<root>'}: {error.message}"
+        for error in Draft202012Validator(schema, registry=registry).iter_errors(document)
+    ]
+
+
+def test_an_old_shape_manifest_is_a_schema_valid_error(tmp_path: Path) -> None:
+    """The released pipeline's manifest has no trial name. The CLI still writes an ERROR.
+
+    Restoring the empty trials array makes this fail the evaluator-result schema with
+    ``[] should be non-empty``.
+    """
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "format": "livingproof-hallway-evidence/2.0.0",
+                "run_id": "g1-old-shape",
+                "plan": {"trials": {"count": 1}},
+                "trials": {
+                    "count": 1,
+                    "results": [
+                        {
+                            "index": 1,
+                            "path": "trials/trial-01.json",
+                            "sha256": "ab" * 32,
+                            "outcome": "crossed_exit",
+                        }
+                    ],
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "result.json"
+    proc = subprocess.run(
+        [sys.executable, "-m", "livingproof_evaluator_run", str(manifest), "--out", str(out)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    document = json.loads(out.read_text(encoding="utf-8"))
+    assert document["format"].startswith("livingproof-evaluator-result/")
+    assert document["integrity"]["run"]["test_system_status"] == "ERROR"
+    assert document["integrity"]["run"]["success"] is False
+    finding = _check(document, "completeness")["findings"][0]
+    assert finding["category"] == "missing-trial-name"
+    assert "trial_id" not in finding
+    assert document["integrity"]["trials"][0]["success"] is False
+    assert "trial-01" not in _text(document)
+    assert "trial-count-mismatch" not in _text(document)
+    assert _evaluator_result_errors(document) == []
+    schema = json.loads(
+        (
+            Path(__file__).resolve().parents[1]
+            / "src/livingproof_evaluator_run/contract/schema/integrity/result.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert schema["properties"]["trials"]["minItems"] == 1
 
 
 def test_an_old_plan_conformance_version_cannot_be_selected_and_counts_are_not_read() -> None:

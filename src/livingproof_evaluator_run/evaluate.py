@@ -96,9 +96,11 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
     applicable = completeness.applicable_for_evidence(manifest)
     if trial is None:
         # A missing name is a failed check, including when preconditions were unmet: there is
-        # no trial to excuse.
+        # no trial to excuse. The evaluator-result schema requires a non-empty trials array,
+        # so the unnamed run is one error row. The finding itself carries no trial id.
         applicable = True
         findings.append(completeness.missing_name_finding())
+        trials.append(_trial_status(UNNAMED_TRIAL, ok=False))
     elif not applicable:
         # The run ran no trials: nothing is wrong with a trial that never ran.
         trials.append(_trial_status(trial["name"], ok=True))
@@ -278,6 +280,10 @@ def _input(role: str, path: Path, uri: str | None = None) -> dict:
 
 
 _finding = completeness.finding
+
+
+# A manifest with no trial name still needs one trials entry. This is not a planned index.
+UNNAMED_TRIAL = "unnamed"
 
 
 def _trial_status(trial_id: str, *, ok: bool) -> dict:
