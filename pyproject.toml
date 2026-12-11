@@ -21,8 +21,9 @@ dev = [
     "jsonschema>=4.26.0",
     # The generic contract schemas (evaluator request and result, descriptor, implementation)
     # the conformance tests use (#126, #141). The integrity shapes are this package's own (#165).
-    # src does not use them.
-    "livingproof-evaluator>=1.17.3",
+    # src does not use them. 3.0.0 is the first release whose result envelope leaves the
+    # integrity payload to this package; 2.0.1 rejects our own results.
+    "livingproof-evaluator>=3.0.0",
     "pytest>=9.2.0",
     "ruff>=0.14.2",
 ]

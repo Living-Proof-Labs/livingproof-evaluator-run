@@ -21,8 +21,7 @@ def test_ordinary_checks_and_verified_manual_precede_exact_release():
     jobs = workflow_config["jobs"]
     assert "release_tag" in workflow_config["on"]["workflow_dispatch"]["inputs"]
     assert jobs["version"]["permissions"] == {"contents": "read"}
-    assert set(jobs["manual"]["needs"]) == {"version", "smoke-proof"}
-    assert "needs.smoke-proof.result" in jobs["manual"]["if"]
+    assert set(jobs["manual"]["needs"]) == {"version"}
     assert jobs["manual"]["with"]["version"] == "${{ needs.version.outputs.semver-version }}"
     assert jobs["manual"]["with"]["source-commit"] == "${{ needs.version.outputs.commit }}"
     assert "pytest -q --junitxml=artifacts/tests.xml" in " ".join(
@@ -30,7 +29,7 @@ def test_ordinary_checks_and_verified_manual_precede_exact_release():
     )
     writer = jobs["release"]
     # Release-first (#106): verification gates the release; the manual follows it.
-    assert set(writer["needs"]) == {"verify", "smoke-proof", "reports-site"}
+    assert set(writer["needs"]) == {"verify", "smoke"}
     assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in writer["if"]
     assert writer["with"] == {"draft-release": "true"}
     after = jobs["manual-release"]

@@ -1,4 +1,4 @@
-"""A run where no check applies is INCONCLUSIVE at result format 1.2.0 (#28).
+"""A run where no check applies is INCONCLUSIVE (#28).
 
 livingproof-evaluator v1.12.0 (issue #38): when every reported check is not applicable the run is
 ``INCONCLUSIVE`` (status and conclusion), ``success`` false, with no ``percentage``. A run with
@@ -16,7 +16,6 @@ import test_completeness as base
 from livingproof_evaluator_run import evaluate
 
 EXAMPLES = base.EXAMPLES_ROOT
-FORMAT = "livingproof-evaluator-result/1.2.0"
 SKIP = {"recording/findings"}  # a 1.0.0 request that this evaluator rejects as malformed
 
 
@@ -64,7 +63,6 @@ def test_the_installed_contract_carries_descriptor_facts() -> None:
 def test_nothing_applicable_gives_the_published_inconclusive_run(tmp_path: Path) -> None:
     document = _run_request(_no_pins_to_compare("all-not-applicable"), tmp_path)
     expected = _load(EXAMPLES / "all-not-applicable" / "result.json")["integrity"]
-    assert document["format"] == FORMAT
     run = document["integrity"]["run"]
     assert run == expected["run"]
     assert run["test_system_status"] == "INCONCLUSIVE"
@@ -96,7 +94,6 @@ def test_every_example_request_gives_a_valid_1_2_0_run_by_the_rule(tmp_path: Pat
     seen = {"INCONCLUSIVE": 0, "COMPLETED": 0, "ERROR": 0}
     for name in _names():
         document = _run(name, tmp_path)
-        assert document["format"] == FORMAT, name
         assert base._validate(document) == [], name
         checks = document["integrity"]["checks"]
         run = document["integrity"]["run"]
@@ -138,13 +135,4 @@ def test_a_failed_run_keeps_the_error_path(tmp_path: Path) -> None:
     assert run["conclusion"] == "INCONCLUSIVE"
     assert run["success"] is False
     assert "percentage" in run
-    assert base._validate(document) == []
-
-
-def test_an_evidence_manifest_run_declares_1_2_0(tmp_path: Path) -> None:
-    out = tmp_path / "result.json"
-    assert base._evaluate(base.GOOD, out) == 0
-    document = _load(out)
-    assert document["format"] == FORMAT
-    assert document["integrity"]["run"]["test_system_status"] == "COMPLETED"
     assert base._validate(document) == []

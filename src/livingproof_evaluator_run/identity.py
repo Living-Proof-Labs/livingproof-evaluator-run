@@ -10,9 +10,8 @@ import re
 EVALUATOR_ID = "livingproof-run-integrity"
 DISPLAY_NAME = "Run Integrity"
 PUBLISHER = "Living Proof Labs"
-KIND = "integrity"
 EXECUTION = "deterministic"
-RESULT_FORMAT = "livingproof-evaluator-result/1.2.0"
+RESULT_FORMAT = "livingproof-evaluator-result/2.0.0"
 # Subset-legal mark from livingproof-evaluator examples/descriptor/integrity-with-icon.
 ICON = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">'
@@ -40,6 +39,11 @@ def package_version() -> str:
         raw = importlib.metadata.version("livingproof-evaluator-run")
     except importlib.metadata.PackageNotFoundError:
         raw = "0.1.dev0"
+    return semver(raw)
+
+
+def semver(raw: str) -> str:
+    """The SemVer ``evaluator.version`` written for the distribution version ``raw``."""
     if _SEMVER.fullmatch(raw):
         return raw
     match = _PEP440_DEV.fullmatch(raw)

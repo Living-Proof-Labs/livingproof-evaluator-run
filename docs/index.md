@@ -18,23 +18,12 @@ python -m livingproof_evaluator_run evidence/manifest.json --media media --out r
 `--media` is the media job's artifact (`media.json` and `mcap/`) and is optional. See
 `recording` below.
 
-## Latest reports
+## Smoke
 
-After a successful Verify on `main`, the released manual publishes the Run
-Integrity-only
-[Verification Reports Action](https://github.com/Living-Proof-Labs/verification-reports-action)
-smoke for that commit. Open the
-[latest reports](https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/).
-That page is the rendered report on this manual, not a temporary CI artifact.
-
-The smoke grades the pinned Unitree G1 walk-hallway trial with this evaluator.
-A robot FAIL on that trial is the robot's result, not a failure of this
-evaluator.
-
-Each pull request's smoke proof also requires the Run Integrity rows: the result must
-carry `descriptor.facts` with a Passed row for each of the five checks, and the
-released report's Run Integrity card must show each of them as a Passed `li.eval-check`
-row. A label found only elsewhere on the page, such as the raw JSON viewer, does not count.
+Each pull request's Run Integrity smoke runs the pinned Unitree G1 walk-hallway trial
+through verify-action with this commit's evaluator, and requires a contract-valid result with
+a status for each of the five checks. A robot FAIL on that trial, or a check that grades FAIL,
+is a result, not a failure of the smoke.
 
 ## Checks
 
@@ -254,6 +243,10 @@ findings, and an applicable one needs `limits`, which the check never invents), 
 for a malformed request. A known version with a sound body and no declared gap limit is not
 applicable, not refused. A media directory with no `media.json` at all is also not applicable, as
 it was. At recording 1.0.0, which predates this rule, a broken `media.json` stays not applicable.
+
+An evidence manifest with no integer `plan.trials.count` or `trials.count` has no planned trial
+to judge, so it is refused the same way: exit 2, `livingproof-evaluator-run: evidence manifest has
+no plan.trials.count or trials.count; no result written` on stderr, and no result.
 
 With nothing judged, or no media, the check is not applicable: it reports no percentage and no
 `limits`, and `not_checked` is empty. A run with no media passes as it did before this check, and

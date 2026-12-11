@@ -765,7 +765,7 @@ def test_a_recording_for_a_trial_the_plan_does_not_have_is_not_judged(tmp_path: 
         tmp_path,
         folder,
         indexes=(1, 2, 3, 4),
-        edit=lambda i, p: (rec.truncate(p) if i == 4 else None),
+        edit=lambda i, p: rec.truncate(p) if i == 4 else None,
     )
     check = _check(_run(folder, tmp_path, media))
     assert check["findings"] == [] and check["percentage"] == 100

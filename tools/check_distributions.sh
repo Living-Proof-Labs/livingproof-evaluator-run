@@ -117,7 +117,7 @@ from pathlib import Path
 expected, result_file = sys.argv[1:]
 result = json.loads(Path(result_file).read_text())
 assert version("livingproof-evaluator-run") == expected
-assert result["format"] == "livingproof-evaluator-result/1.2.0"
+assert result["format"] == "livingproof-evaluator-result/2.0.0"
 assert result["evaluator"]["id"] == "livingproof-run-integrity"
 assert result["integrity"]["run"]["test_system_status"] == "COMPLETED"
 assert result["integrity"]["run"]["success"] is True
