@@ -31,7 +31,12 @@ from livingproof_evaluator_run.plain import (
     plain,
     shown,
 )
-from livingproof_evaluator_run.trial import ended_in_error, has_known_outcome, named_trial
+from livingproof_evaluator_run.trial import (
+    ended_in_error,
+    has_known_outcome,
+    inside,
+    named_trial,
+)
 from livingproof_evaluator_run.identity import (
     DESCRIPTOR_KIND,
     DISPLAY_NAME,
@@ -138,8 +143,20 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
     else:
         trial_id = trial["name"]
         recorded = trial.get("path")
-        path = manifest_path.parent / recorded if isinstance(recorded, str) and recorded else None
-        if path is None or not path.is_file():
+        path = inside(manifest_path.parent, recorded) if isinstance(recorded, str) else None
+        if isinstance(recorded, str) and recorded and path is None:
+            # trial.path leaves the evidence folder (.., an absolute path or a symlink out): the
+            # file is not read. missing-trial is the contract's category for trial evidence that
+            # is not there to judge.
+            findings.append(
+                _finding(
+                    "missing-trial",
+                    trial_id,
+                    f"Trial {trial_id} names a trial file outside the evidence folder.",
+                )
+            )
+            trials.append(_trial_status(trial_id, ok=False))
+        elif path is None or not path.is_file():
             findings.append(
                 _finding("missing-trial", trial_id, f"Trial {trial_id} has no trial evidence.")
             )
