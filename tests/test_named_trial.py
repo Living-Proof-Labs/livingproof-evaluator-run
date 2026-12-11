@@ -241,10 +241,10 @@ def test_an_old_shape_manifest_is_a_schema_valid_error(tmp_path: Path) -> None:
     finding = _check(document, "completeness")["findings"][0]
     assert finding["category"] == "missing-trial-name"
     assert "trial_id" not in finding
-    assert document["integrity"]["trials"][0]["success"] is False
     assert "trial-01" not in _text(document)
     assert "trial-count-mismatch" not in _text(document)
     assert _evaluator_result_errors(document) == []
+    assert document["integrity"]["trials"][0]["success"] is False
     schema = json.loads(
         (
             Path(__file__).resolve().parents[1]
