@@ -17,7 +17,11 @@ applicable.
 Where the evidence comes from (``livingproof-hallway-evidence/2.0.0``, as livingproof-sim-mujoco
 writes it):
 
-* the trial's stop reason is ``end`` in its observation file, ``trials/<name>/trial.json``;
+* the trial's stop reason is ``end`` in its observation file, ``trials/<name>/trial.json``. A trial
+  file that is a non-empty bare list of records (an open loop or a mission failure:
+  livingproof-verifier 13 records no ending for either) has no stop reason to judge, so the check
+  is not applicable, not ``missing-stop-reason``. An empty list is no evidence: completeness
+  reports ``missing-observations`` and this check does not judge it;
 * ``trial.outcome`` in the manifest is how the trial executed (``PASS``, ``FAIL`` or ``ERROR``,
   livingproof-verifier 13), not a stop reason, and is never compared with ``end``. ``ERROR``
   means the trial did not run as planned: ``completeness`` reports it as ``ended-by-crash`` and
@@ -276,6 +280,7 @@ def from_evidence(
         _dig(manifest, "lock", "content", "plan", "allowed_stop_reasons"),
     )
     trials: list[Trial] = []
+    open_loop = False
     if ended_in_error(trial):
         # trial.outcome ERROR: the trial did not run as planned. completeness reports it.
         trials.append(Trial(id=trial["name"], termination="crash"))
@@ -286,13 +291,21 @@ def from_evidence(
     ):
         # The stop reason is the trial file's ``end``. trial.outcome (PASS, FAIL or ERROR) is how
         # the trial executed, not a stop reason, so it is never compared with ``end``.
-        observation = _read(file)
-        trials.append(Trial(id=trial["name"], stop_reason=_runner_word(observation.get("end"))))
+        document = _load(file)
+        if _is_open_loop(document):
+            open_loop = True
+        else:
+            observation = document if isinstance(document, dict) else {}
+            trials.append(Trial(id=trial["name"], stop_reason=_runner_word(observation.get("end"))))
     outcome = judge(allowed, trials, version)
     outcome.allowed_is_default = note is not None
     if not outcome.applicable:
         if outcome.referrals:
             return _not_applicable(outcome, "the trial did not run as planned (outcome ERROR)")
+        if open_loop:
+            return _not_applicable(
+                outcome, "the trial file records no ending (open loop or mission failure)"
+            )
         return _not_applicable(
             outcome, "no trial has usable evidence to judge; completeness reports why"
         )
@@ -301,13 +314,29 @@ def from_evidence(
     return outcome
 
 
-def _read(path: Path) -> dict:
-    """The observation in a trial file, or an empty one when it is not a JSON object."""
+def _load(path: Path) -> object:
+    """The JSON in a trial file, or None when it cannot be read or parsed."""
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {}
-    return document if isinstance(document, dict) else {}
+        return None
+
+
+def _is_open_loop(document: object) -> bool:
+    """True for the file an open-loop or mission-failure trial writes: a bare list of records.
+
+    livingproof-verifier 13 writes a closed loop as an object with ``end`` and writes every other
+    simulator trial (open loop, mission failure) as a bare list, which "does not say why it
+    stopped". Such a trial has no stop reason to judge, so it is not a missing one. The list must
+    hold at least one record: an empty list is no evidence and is completeness's
+    ``missing-observations``. An object with no ``end`` (including ``{}``), a list holding anything
+    but records, or a file that is not JSON is still ``missing-stop-reason``.
+    """
+    return (
+        isinstance(document, list)
+        and len(document) > 0
+        and all(isinstance(item, dict) for item in document)
+    )
 
 
 def from_request(integrity: dict, version: str = TERMINATION_VERSION) -> Outcome:

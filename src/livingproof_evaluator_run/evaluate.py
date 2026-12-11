@@ -177,6 +177,16 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
                         f"Trial {trial_id} observation digest does not match the declared sha256.",
                     )
                 )
+            elif _no_records(path):
+                # An empty list is not an open loop: with no records there is no evidence of the
+                # trial at all (Rivet's ruling on PR 200).
+                mine.append(
+                    _finding(
+                        "missing-observations",
+                        trial_id,
+                        f"Trial {trial_id} records no observations: its trial file is an empty list.",
+                    )
+                )
             else:
                 observed = True
             if mine:
@@ -328,6 +338,14 @@ def _input(role: str, path: Path, uri: str | None = None) -> dict:
 
 
 _finding = completeness.finding
+
+
+def _no_records(path: Path) -> bool:
+    """True when the trial file is the JSON empty list ``[]``: no observation was recorded."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) == []
+    except (OSError, ValueError):
+        return False
 
 
 def _shown(value: object) -> str:

@@ -445,7 +445,7 @@ def test_an_end_that_is_not_text_is_not_a_clean_ending(bad: object, tmp_path: Pa
     _conforming_error(document)
 
 
-@pytest.mark.parametrize("content", ["not json", "[]", "5", "null"])
+@pytest.mark.parametrize("content", ["not json", "5", "null", '["x"]', "[1, {}]"])
 def test_a_trial_file_that_is_not_an_observation_has_no_stop_reason(
     content: str, tmp_path: Path
 ) -> None:
@@ -799,3 +799,92 @@ def test_left_world_from_a_route_observation_maps_to_the_contracts_left_world(
     assert termination.END_TO_STOP_REASON["left_world"] == "left-world"
     assert "left-world" in termination.DEFAULT_ALLOWED_STOP_REASONS
     assert base._validate(document) == []
+
+
+def _write_trial_file(folder: Path, content: str) -> None:
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    path = folder / manifest["trial"]["path"]
+    path.write_text(content, encoding="utf-8")
+
+    def edit(doc: dict) -> None:
+        doc["trial"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    _manifest(folder, edit)
+
+
+_RECORDS = '[{"step": 0, "time_s": 0.0, "values": {}}, {"step": 1, "time_s": 0.1, "values": {}}]'
+_ONE_RECORD = '[{"step": 0, "time_s": 0.0, "values": {}}]'
+
+
+@pytest.mark.parametrize("content", [_RECORDS, _ONE_RECORD], ids=["records", "one-record"])
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_an_open_loop_trial_with_no_end_is_not_applicable(
+    content: str, outcome: str, tmp_path: Path
+) -> None:
+    """verifier 13 writes an open-loop (or mission-failure) trial as a bare list: no ``end``."""
+
+    def change(folder: Path) -> None:
+        _write_trial_file(folder, content)
+        _manifest(folder, lambda doc: doc["trial"].__setitem__("outcome", outcome))
+
+    document, check = _doctored(tmp_path, change)
+    assert check["applicable"] is False
+    assert check["findings"] == []
+    assert check["referrals"] == []
+    assert check["success"] is True
+    assert _check(document, "completeness")["success"] is True
+    (row,) = [
+        f
+        for f in document["descriptor"]["facts"]
+        if f["label"] == "Trials ended for allowed reasons"
+    ]
+    assert row["state"] == "not_checked"
+    assert row["detail"] == "The trial file records no ending (open loop or mission failure)."
+    assert base._validate(document) == []
+    assert document["integrity"]["run"]["test_system_status"] == "COMPLETED"
+
+
+def test_a_closed_loop_object_with_no_end_is_still_missing(tmp_path: Path) -> None:
+    """Only the bare list is an open loop. A closed-loop object that lost its ``end`` is a gap."""
+    document, check = _doctored(
+        tmp_path, lambda f: _write_trial_file(f, '{"observations": ' + _RECORDS + "}")
+    )
+    assert _categories(check) == ["missing-stop-reason"]
+    _conforming_error(document)
+
+
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_an_empty_list_is_no_evidence_not_an_open_loop(outcome: str, tmp_path: Path) -> None:
+    """Rivet's ruling on PR 200: ``[]`` records nothing, so completeness reports it."""
+
+    def change(folder: Path) -> None:
+        _write_trial_file(folder, "[]")
+        _manifest(folder, lambda doc: doc["trial"].__setitem__("outcome", outcome))
+
+    document, check = _doctored(tmp_path, change)
+    completeness = _check(document, "completeness")
+    assert [(f["category"], f["trial_id"], f["summary"]) for f in completeness["findings"]] == [
+        (
+            "missing-observations",
+            "hallway",
+            "Trial hallway records no observations: its trial file is an empty list.",
+        )
+    ]
+    assert completeness["success"] is False
+    assert check["applicable"] is False
+    assert check["findings"] == []
+    (row,) = [
+        f
+        for f in document["descriptor"]["facts"]
+        if f["label"] == "Trials ended for allowed reasons"
+    ]
+    assert row["detail"] != "The trial file records no ending (open loop or mission failure)."
+    _conforming_error(document)
+
+
+def test_an_empty_object_trial_file_is_a_missing_stop_reason(tmp_path: Path) -> None:
+    """L4: ``{}`` is a closed-loop object with no ``end``, never an open loop."""
+    document, check = _doctored(tmp_path, lambda f: _write_trial_file(f, "{}"))
+    assert check["applicable"] is True
+    assert _categories(check) == ["missing-stop-reason"]
+    _conforming_error(document)
