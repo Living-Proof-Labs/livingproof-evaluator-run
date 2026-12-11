@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The Run Integrity smoke image: the released Living Proof image, plus the pinned G1 wheel,
-# this commit's candidate Run Integrity wheel and livingproof-verifier 11.9.0. Verifier 12
-# moves here with named-trial reading (#191). Build context: a folder holding g1/*.whl,
+# this commit's candidate Run Integrity wheel and livingproof-verifier 13.0.0, which records the
+# one named trial with its execution outcome and no trial count (#191). Build context: a folder holding g1/*.whl,
 # candidate/ (the candidate distributions and their SHA256SUMS) and refresh_g1_runtime.py.
 FROM ghcr.io/living-proof-labs/livingproof:5.0.1@sha256:a9feb368d6ad82eff35961e076a962c3357a0c97720afe8377f4caf1c2b14cd2
 COPY g1/ /tmp/smoke/g1/
@@ -12,7 +12,7 @@ RUN set -eu \
  && pip install --no-deps --no-index /tmp/smoke/g1/*.whl \
  && python /tmp/smoke/refresh_g1_runtime.py keep > /tmp/smoke/keep.txt \
  && pip install --upgrade-strategy only-if-needed -c /tmp/smoke/keep.txt \
-      /tmp/smoke/candidate/*.whl 'livingproof-verifier==11.9.0' \
+      /tmp/smoke/candidate/*.whl 'livingproof-verifier==13.0.0' \
  && pip check \
  && env -u LIVINGPROOF_UNITREE_G1_ROOT python /tmp/smoke/refresh_g1_runtime.py refresh "$LIVINGPROOF_UNITREE_G1_ROOT" \
  && rm -rf /tmp/smoke
