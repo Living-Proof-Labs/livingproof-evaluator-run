@@ -3,7 +3,7 @@
 # this commit's candidate Run Integrity wheel and livingproof-verifier 13.0.0, which records the
 # one named trial with its execution outcome and no trial count (#191). Build context: a folder holding g1/*.whl,
 # candidate/ (the candidate distributions and their SHA256SUMS) and refresh_g1_runtime.py.
-FROM ghcr.io/living-proof-labs/livingproof:5.0.1@sha256:a9feb368d6ad82eff35961e076a962c3357a0c97720afe8377f4caf1c2b14cd2
+FROM ghcr.io/living-proof-labs/livingproof:5.0.3@sha256:bafbc4ca32b4b099389da47d7670ce9439c0a988bb904da65e83d12da792f1b7
 COPY g1/ /tmp/smoke/g1/
 COPY candidate/ /tmp/smoke/candidate/
 COPY refresh_g1_runtime.py /tmp/smoke/
