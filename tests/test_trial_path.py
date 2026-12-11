@@ -14,6 +14,8 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -140,3 +142,26 @@ def test_an_unresolvable_or_far_escaping_path_is_a_finding(path: str, tmp_path: 
     folder, outside = _evidence(tmp_path)
     manifest = _point(folder, path, outside.read_bytes())
     _assert_refused(_result(manifest, tmp_path))
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["x" * 300 + "/trial.json", "trials/" + "y" * 256 + ".json"],
+    ids=["long-directory", "long-file-name"],
+)
+def test_a_path_component_over_the_name_limit_is_missing_trial(path: str, tmp_path: Path) -> None:
+    """A component over 255 bytes makes ``stat`` raise ENAMETOOLONG: missing-trial, exit 0."""
+    folder, outside = _evidence(tmp_path)
+    manifest = _point(folder, path, outside.read_bytes())
+    out = tmp_path / "result.json"
+    command = [sys.executable, "-m", "livingproof_evaluator_run", str(manifest), "--out", str(out)]
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert "Traceback" not in done.stderr
+    document = json.loads(out.read_text(encoding="utf-8"))
+    assert base._validate(document) == []
+    (check,) = [c for c in document["integrity"]["checks"] if c["id"] == "completeness"]
+    assert [(f["category"], f["trial_id"], f["summary"]) for f in check["findings"]] == [
+        ("missing-trial", "hallway", "Trial hallway has no trial evidence.")
+    ]
+    assert document["integrity"]["run"]["test_system_status"] == "ERROR"

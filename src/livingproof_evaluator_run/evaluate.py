@@ -156,7 +156,7 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
                 )
             )
             trials.append(_trial_status(trial_id, ok=False))
-        elif path is None or not path.is_file():
+        elif path is None or not _is_file(path):
             findings.append(
                 _finding("missing-trial", trial_id, f"Trial {trial_id} has no trial evidence.")
             )
@@ -338,6 +338,19 @@ def _input(role: str, path: Path, uri: str | None = None) -> dict:
 
 
 _finding = completeness.finding
+
+
+def _is_file(path: Path) -> bool:
+    """``path.is_file()``, but False when the path cannot be checked at all.
+
+    A ``trial.path`` comes from the manifest. A component over the filesystem's name limit
+    (``ENAMETOOLONG``) or another ``stat`` error raises ``OSError`` from ``is_file``; that is no
+    trial file to read, so it is ``missing-trial`` and not a traceback.
+    """
+    try:
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
 
 
 def _no_records(path: Path) -> bool:
