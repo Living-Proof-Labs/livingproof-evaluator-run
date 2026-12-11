@@ -186,12 +186,14 @@ PASS, FAIL or ERROR."; the contract's completeness categories are a closed list)
 ERROR, the command exits 0, and `termination` does not judge the trial. The verifier runs no evaluator
 for a `FAIL` or `ERROR` trial today, so in a verifier run Run Integrity sees `PASS`.
 
-**An open-loop trial has no stop reason to judge.** livingproof-verifier 13 writes a closed loop
-as an object with `end`, and every other simulator trial (open loop, mission failure) as a bare
-list of observation records, which does not say why it stopped. A trial file that is such a list
-makes `termination` not applicable, with the note "The trial file records no ending (an open-loop
-trial)", not `missing-stop-reason`. An object with no `end`, a list of anything but records, and a
-file that is not JSON are still `missing-stop-reason`.
+**An open-loop or mission-failure trial has no stop reason to judge.** livingproof-verifier 13
+writes a closed loop as an object with `end`, and every other simulator trial (open loop, mission
+failure) as a bare list of observation records, which does not say why it stopped. A trial file
+that is such a list, with at least one record, makes `termination` not applicable, with the note
+"The trial file records no ending (open loop or mission failure)", not `missing-stop-reason`, for
+`PASS` and `FAIL` alike. An empty list `[]` records nothing, so it is no evidence: `completeness`
+reports `missing-observations` and the run is ERROR. An object with no `end` (including `{}`), a
+list of anything but records, and a file that is not JSON are still `missing-stop-reason`.
 
 **What it cannot see:** apart from `outcome` `ERROR`, an evidence manifest records no timeout,
 crash or killed process, and nothing records a timeout, so on a manifest the only referral is an
