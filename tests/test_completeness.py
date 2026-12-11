@@ -1,8 +1,8 @@
 """completeness 1.1.0 (livingproof-evaluator-run#3, adopted at 1.1.0 in #18).
 
 Fail-first fixtures: one good evidence run, and one doctored missing-trial
-run. Results must be livingproof-evaluator-result/1.1.0 documents that pass
-the livingproof-evaluator v1.1.0 conformance kit.
+run. Results must be livingproof-evaluator-result/2.x documents that pass the generic envelope
+schema and this package's own integrity contract.
 """
 
 from __future__ import annotations
