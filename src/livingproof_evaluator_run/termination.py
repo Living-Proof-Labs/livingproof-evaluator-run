@@ -53,7 +53,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from livingproof_evaluator_run.plain import shown
-from livingproof_evaluator_run.trial import ended_in_error
+from livingproof_evaluator_run.trial import ended_in_error, inside
 
 TERMINATION_ID = "termination"
 TERMINATION_VERSION = "1.1.0"
@@ -279,10 +279,14 @@ def from_evidence(
     if ended_in_error(trial):
         # trial.outcome ERROR: the trial did not run as planned. completeness reports it.
         trials.append(Trial(id=trial["name"], termination="crash"))
-    elif trial is not None and observed and isinstance(trial.get("path"), str):
+    elif (
+        trial is not None
+        and observed
+        and (file := inside(manifest_path.parent, trial.get("path") or "")) is not None
+    ):
         # The stop reason is the trial file's ``end``. trial.outcome (PASS, FAIL or ERROR) is how
         # the trial executed, not a stop reason, so it is never compared with ``end``.
-        observation = _read(manifest_path.parent / trial["path"])
+        observation = _read(file)
         trials.append(Trial(id=trial["name"], stop_reason=_runner_word(observation.get("end"))))
     outcome = judge(allowed, trials, version)
     outcome.allowed_is_default = note is not None
