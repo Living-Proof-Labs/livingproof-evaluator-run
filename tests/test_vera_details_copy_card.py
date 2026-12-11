@@ -7,7 +7,6 @@ lives in ``descriptor.facts``; the duplicate details_copy prose is not written.
 
 from __future__ import annotations
 
-import copy
 import json
 import shutil
 from pathlib import Path
@@ -110,12 +109,11 @@ def test_without_a_lock_the_card_claims_no_match_and_says_what_was_not_checked(
     plan = next(
         row for row in base.facts_of(document) if row["label"] == CHECK_LABEL["plan-conformance"]
     )
-    assert plan["state"] == "passed"
-    assert "the lock" not in plan["detail"]
+    assert plan["state"] == "not_checked"
     labels = base.not_checked_labels(document)
-    assert "Trial count against the lock" in labels
+    assert "Trial count against the lock" not in labels
     assert "Command speed against the lock" in labels
-    for check in ("completeness", "plan-conformance", "termination", "recording"):
+    for check in ("completeness", "termination", "recording"):
         assert any(
             row["label"] == CHECK_LABEL[check] and row["state"] == "passed"
             for row in base.facts_of(document)
@@ -145,9 +143,9 @@ def test_success_copy_holds_the_check_sentences_and_not_the_notes(tmp_path: Path
     summary = descriptor["success_copy"]
     assert len(summary) <= 400
     assert "details_copy" not in descriptor
-    assert "Every planned trial has its observation file." in summary
+    assert "The trial has its observation file." in summary
     assert "verification lock" in summary
-    assert "agree on the trial count" in summary
+    assert "agree on the command speed" in summary
     assert "stopped for a reason the plan allows" in summary
     assert "Stop reasons:" not in summary
     assert "Not checked:" not in summary
@@ -162,22 +160,9 @@ def test_success_copy_holds_the_check_sentences_and_not_the_notes(tmp_path: Path
 def test_notes_are_not_cut_off_a_passing_card_with_many_unrecorded_trials(
     tmp_path: Path,
 ) -> None:
-    def mutate(work: Path, manifest: dict) -> None:
-        template = work / "evidence" / "trials" / "trial-01.json"
-        rows = [manifest["trials"]["results"][0]]
-        for index in range(2, 31):
-            shutil.copy(template, work / "evidence" / "trials" / f"trial-{index:02d}.json")
-            row = copy.deepcopy(rows[0])
-            row.update(index=index, path=f"trials/trial-{index:02d}.json")
-            rows.append(row)
-        manifest["trials"].update(results=rows, count=30)
-        manifest["plan"]["trials"]["count"] = 30
-        manifest["lock"]["content"]["plan"]["trials"]["count"] = 30
-
-    document = _run(tmp_path, mutate)
+    document = _run(tmp_path)
     labels = base.not_checked_labels(document)
-    for index in range(2, 31):
-        assert f"Recording of trial-{index:02d}" in labels
+    assert "trial-02" not in " ".join(labels)
     assert "Spec files" in labels and "Verifier" in labels
     for check in CHECK_ORDER:
         assert any(row["label"] == CHECK_LABEL[check] for row in base.facts_of(document)), check
@@ -187,7 +172,7 @@ def test_notes_are_not_cut_off_a_passing_card_with_many_unrecorded_trials(
 
 def test_a_failing_run_keeps_its_findings_and_has_no_summary(tmp_path: Path) -> None:
     def mutate(work: Path, manifest: dict) -> None:
-        manifest["lock"]["content"]["plan"]["trials"]["count"] = 2
+        manifest["lock"]["content"]["plan"]["command_speed"] = 2
 
     document = _run(tmp_path, mutate)
     descriptor = document["descriptor"]
@@ -196,21 +181,19 @@ def test_a_failing_run_keeps_its_findings_and_has_no_summary(tmp_path: Path) -> 
     assert "details_copy" not in descriptor
     findings = descriptor["findings"]
     assert findings
-    assert findings[0]["text"].startswith(
-        "The plan has 1 trials and the lock's plan trial count is 2."
-    )
+    assert findings[0]["text"].startswith("The plan's command_speed is")
     failed = [row for row in base.facts_of(document) if row["state"] == "failed"]
     assert failed
-    assert "The plan has 1 trials and the lock's plan trial count is 2." in failed[0]["detail"]
+    assert "command_speed" in failed[0]["detail"]
 
 
 def test_success_copy_on_the_real_run_is_the_check_sentences(tmp_path: Path) -> None:
     """success_copy is only the check sentences; settings and not-checked live in facts."""
     document = _run(tmp_path)
     expected = (
-        "Every planned trial has its observation file. "
+        "The trial has its observation file. "
         "Runner, world and settings match the verification lock. "
-        "The plan, the trials and the lock agree on the trial count. "
+        "The plan and the lock agree on the command speed. "
         "Every trial that ended on its own stopped for a reason the plan allows. "
         "Every recording read is a usable MCAP file that matches media.json, "
         "with no gap over 0.05 s."

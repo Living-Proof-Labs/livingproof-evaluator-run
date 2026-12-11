@@ -70,16 +70,11 @@
     "checks": [
       {
         "id": "plan-conformance",
-        "version": "1.1.0",
-        "applicable": true,
+        "version": "1.2.0",
+        "applicable": false,
         "success": true,
-        "percentage": 100.0,
         "findings": [],
         "not_checked": [
-          {
-            "subject": "lock-trial-count",
-            "reason": "not-declared"
-          },
           {
             "subject": "lock-command-speed",
             "reason": "not-declared"

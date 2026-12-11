@@ -107,27 +107,33 @@ def build_media(
     channels: dict[int, dict[str, list[int]]] | None = None,
     edit=None,
 ) -> dict:
-    """Write ``out/mcap/trial-NN.mcap`` and ``out/media.json`` for an evidence folder.
+    """Write one recording and ``out/media.json`` for the evidence folder's named trial.
 
-    ``channels`` gives a trial its own channels; ``edit(index, path)`` may damage a file after it
-    is written. ``media.json`` is written last, from the files as they then are, so it agrees
-    with them unless a test changes it. ``observation_sha256`` is the manifest's digest of the
-    trial, as the real media job writes it.
+    ``channels`` may still be keyed by the old index; the one recording uses index 1 when that
+    key is present, otherwise the only spec. ``edit(index, path)`` is called for indexes 1, 2
+    and 3 so a doctored case aimed at one of those indexes still reaches the file. The file is
+    listed when ``1`` is in ``indexes``. ``observation_sha256`` is ``trial.sha256``.
     """
     manifest = json.loads((evidence / "manifest.json").read_text(encoding="utf-8"))
-    rows = {row["index"]: row for row in manifest["trials"]["results"]}
-    entries = []
-    for index in indexes:
-        path = out / "mcap" / f"trial-{index:02d}.mcap"
-        write_mcap(path, (channels or {}).get(index))
-        if edit is not None:
+    trial = manifest["trial"]
+    spec = None
+    if channels:
+        if 1 in channels:
+            spec = channels[1]
+        elif len(channels) == 1:
+            spec = next(iter(channels.values()))
+    path = out / "mcap" / "recording.mcap"
+    write_mcap(path, spec)
+    if edit is not None:
+        for index in (1, 2, 3):
             edit(index, path)
+    entries = []
+    if 1 in indexes and path.exists():
         entries.append(
             {
-                "index": index,
-                "observation_sha256": rows[index]["sha256"] if index in rows else "0" * 64,
+                "observation_sha256": trial.get("sha256") or "0" * 64,
                 "mcap": {
-                    "path": f"mcap/trial-{index:02d}.mcap",
+                    "path": "mcap/recording.mcap",
                     "bytes": path.stat().st_size,
                     "sha256": sha256(path),
                 },

@@ -299,7 +299,8 @@ def test_manifest_without_an_embedded_lock_has_nothing_to_compare(tmp_path: Path
 def test_run_percentage_is_the_minimum_over_the_applicable_checks(tmp_path: Path) -> None:
     folder = _copy(tmp_path)
     _edit(folder / "manifest.json", _runner)
-    (folder / "trials" / "trial-01.json").write_text("{}\n")  # completeness: digest mismatch
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    (folder / manifest["trial"]["path"]).write_text("{}\n")  # completeness: digest mismatch
     document = _run(folder, tmp_path)
     assert _check(document, "completeness")["percentage"] == 0
     assert _check(document, "pins")["percentage"] == pytest.approx(100 * 2 / 3)

@@ -199,7 +199,7 @@ def test_a_nonexistent_media_directory_is_not_applicable(tmp_path: Path) -> None
 def test_a_media_directory_without_media_json_is_not_applicable(tmp_path: Path) -> None:
     folder = _evidence(tmp_path)
     media = tmp_path / "media"
-    rec.write_mcap(media / "mcap" / "trial-01.mcap")
+    rec.write_mcap(media / "mcap" / "recording.mcap")
     check = _check(_run(folder, tmp_path, media))
     assert check["applicable"] is False and check["findings"] == []
 
@@ -310,7 +310,7 @@ def test_required_channels_default_to_the_two_the_runner_records(tmp_path: Path)
     assert list(module().DEFAULT_REQUIRED_CHANNELS) == ["/base_pose", "/joint_states"]
     only_pose = {i: {rec.POSE: rec.steps(50)} for i in (1, 2, 3)}
     _, check = _doctored(tmp_path, channels=only_pose)
-    assert _categories(check) == ["missing-channel"] * 3
+    assert _categories(check) == ["missing-channel"]
     assert "/joint_states" in check["findings"][0]["summary"]
 
 
@@ -328,7 +328,7 @@ def test_an_unusable_channel_declaration_is_not_used(bad: object, tmp_path: Path
     folder = _evidence(tmp_path, channels=bad)
     media = _media(tmp_path, folder, channels=only_pose)
     check = _check(_run(folder, tmp_path, media))
-    assert _categories(check) == ["missing-channel"] * 3
+    assert _categories(check) == ["missing-channel"]
 
 
 def test_the_summary_says_the_default_channels_were_used(tmp_path: Path) -> None:
@@ -356,11 +356,12 @@ def test_a_truncated_recording_is_completeness_s_and_recording_does_not_judge_it
     it is reported once and never as mcap-incomplete (livingproof-evaluator#34, PR 37)."""
     document, check = _doctored(tmp_path, edit=lambda i, p: rec.truncate(p) if i == 2 else None)
     assert check["findings"] == []
-    assert _not_checked(check) == [("trial-02", "not-present")]
-    assert check["percentage"] == 100
-    assert _completeness(document) == {"trial-02": "truncated-recording"}
+    assert check["applicable"] is False
+    assert "percentage" not in check
+    assert _not_checked(check) == [("hallway", "not-present")]
+    assert _completeness(document) == {"hallway": "truncated-recording"}
     summary = _check(document, "completeness")["findings"][0]["summary"]
-    assert summary == "Trial trial-02 has a truncated recording."
+    assert summary == "Trial hallway has a truncated recording."
     _conforming_error(document)
 
 
@@ -373,8 +374,8 @@ def test_a_truncated_recording_is_one_report_not_a_missing_channel_per_channel(
     reported = [
         (c["id"], i["trial_id"], i["category"]) for c in _checks(document) for i in c["findings"]
     ]
-    assert reported == [("completeness", "trial-02", "truncated-recording")]
-    assert check["percentage"] == 100
+    assert reported == [("completeness", "hallway", "truncated-recording")]
+    assert check["applicable"] is False
 
 
 def test_a_truncated_recording_that_also_differs_from_media_json_is_still_only_completeness(
@@ -382,10 +383,10 @@ def test_a_truncated_recording_that_also_differs_from_media_json_is_still_only_c
 ) -> None:
     folder = _evidence(tmp_path)
     media = _media(tmp_path, folder)
-    rec.truncate(media / "mcap" / "trial-02.mcap")
+    rec.truncate(media / "mcap" / "recording.mcap")
     document = _run(folder, tmp_path, media)
     assert _check(document)["findings"] == []
-    assert _completeness(document) == {"trial-02": "truncated-recording"}
+    assert _completeness(document) == {"hallway": "truncated-recording"}
 
 
 def test_a_recording_that_is_not_an_mcap_is_truncated_and_not_a_missing_channel(
@@ -397,17 +398,17 @@ def test_a_recording_that_is_not_an_mcap_is_truncated_and_not_a_missing_channel(
 
     document, check = _doctored(tmp_path, edit=edit)
     assert check["findings"] == []
-    assert _not_checked(check) == [("trial-01", "not-present")]
-    assert _completeness(document) == {"trial-01": "truncated-recording"}
+    assert _not_checked(check) == [("hallway", "not-present")]
+    assert _completeness(document) == {"hallway": "truncated-recording"}
 
 
 def test_an_empty_recording_is_completeness_s_empty_recording(tmp_path: Path) -> None:
     document, check = _doctored(tmp_path, edit=lambda i, p: p.write_bytes(b"") if i == 3 else None)
     assert check["findings"] == []
-    assert _not_checked(check) == [("trial-03", "not-present")]
-    assert _completeness(document) == {"trial-03": "empty-recording"}
+    assert _not_checked(check) == [("hallway", "not-present")]
+    assert _completeness(document) == {"hallway": "empty-recording"}
     summary = _check(document, "completeness")["findings"][0]["summary"]
-    assert summary == "Trial trial-03 has an empty recording."
+    assert summary == "Trial hallway has an empty recording."
 
 
 def test_a_1_1_0_recording_check_never_reports_mcap_incomplete(tmp_path: Path) -> None:
@@ -446,10 +447,9 @@ def test_version_1_0_0_from_evidence_reports_a_truncated_file_once(tmp_path: Pat
     folder = _evidence(tmp_path, channels=["/base_pose", "/joint_states"])
     media = _media(tmp_path, folder, edit=lambda i, p: rec.truncate(p) if i == 2 else None)
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    results = {row["index"]: row for row in manifest["trials"]["results"]}
-    outcome = module().from_evidence(manifest, media, 3, results, "1.0.0")
+    outcome = module().from_evidence(manifest, media, manifest["trial"], "1.0.0")
     assert [f["category"] for f in outcome.findings] == ["mcap-incomplete"]
-    assert outcome.findings[0]["trial_id"] == "trial-02"
+    assert outcome.findings[0]["trial_id"] == manifest["trial"]["name"]
     assert "size limit" not in outcome.findings[0]["summary"]  # footer-less, not over-cap
     assert outcome.version == "1.0.0" and outcome.not_checked is None
 
@@ -466,10 +466,9 @@ def test_version_1_0_0_from_evidence_reports_an_over_cap_file_once(tmp_path: Pat
     folder = _evidence(tmp_path, channels=["/base_pose", "/joint_states"])
     media = _media(tmp_path, folder, edit=swap)
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    results = {row["index"]: row for row in manifest["trials"]["results"]}
-    outcome = module().from_evidence(manifest, media, 3, results, "1.0.0")
+    outcome = module().from_evidence(manifest, media, manifest["trial"], "1.0.0")
     assert [f["category"] for f in outcome.findings] == ["mcap-incomplete"]
-    assert outcome.findings[0]["trial_id"] == "trial-02"
+    assert outcome.findings[0]["trial_id"] == manifest["trial"]["name"]
     assert "size limit" in outcome.findings[0]["summary"]
     assert outcome.version == "1.0.0" and outcome.not_checked is None
 
@@ -491,7 +490,7 @@ def test_swapped_messages_are_a_backwards_timestamp_and_not_a_gap(tmp_path: Path
     pose[20], pose[21] = pose[21], pose[20]
     _, check = _doctored(tmp_path, gap=0.03, channels={2: channels})
     assert _categories(check) == ["timestamps-backwards"]
-    assert check["findings"][0]["trial_id"] == "trial-02"
+    assert check["findings"][0]["trial_id"] == "hallway"
 
 
 def test_a_real_hole_is_still_a_gap_when_messages_are_written_out_of_order(tmp_path: Path) -> None:
@@ -508,14 +507,14 @@ def test_a_recording_without_a_summary_is_truncated(tmp_path: Path) -> None:
         tmp_path, edit=lambda i, p: rec.without_summary(p) if i == 3 else None
     )
     assert check["findings"] == []
-    assert _not_checked(check) == [("trial-03", "not-present")]
-    assert _completeness(document) == {"trial-03": "truncated-recording"}
+    assert _not_checked(check) == [("hallway", "not-present")]
+    assert _completeness(document) == {"hallway": "truncated-recording"}
 
 
 def test_a_missing_channel_is_a_finding_for_that_trial(tmp_path: Path) -> None:
     _, check = _doctored(tmp_path, channels={2: {rec.POSE: rec.steps(40)}})
     assert [(i["category"], i["trial_id"]) for i in check["findings"]] == [
-        ("missing-channel", "trial-02")
+        ("missing-channel", "hallway")
     ]
     assert check["findings"][0]["summary"] == (
         "The required channel /joint_states is absent or has no messages."
@@ -529,7 +528,7 @@ def test_a_required_channel_with_no_messages_is_missing(tmp_path: Path) -> None:
 
     _, check = _doctored(tmp_path, edit=edit)
     assert [(i["category"], i["trial_id"]) for i in check["findings"]] == [
-        ("missing-channel", "trial-03")
+        ("missing-channel", "hallway")
     ]
 
 
@@ -539,7 +538,7 @@ def test_timestamps_that_go_backwards_are_counted(tmp_path: Path) -> None:
     _, check = _doctored(tmp_path, channels={1: {rec.POSE: times, rec.JOINTS: rec.steps(40)}})
     (finding,) = check["findings"]
     assert finding["category"] == "timestamps-backwards"
-    assert finding["trial_id"] == "trial-01"
+    assert finding["trial_id"] == "hallway"
     assert finding["summary"] == "Channel /base_pose has 2 timestamps that go backwards."
 
 
@@ -548,7 +547,7 @@ def test_a_gap_over_the_limit_is_a_finding(tmp_path: Path) -> None:
     _, check = _doctored(tmp_path, channels=_gap_at(10, gap_ns))
     (finding,) = check["findings"]
     assert finding["category"] == "message-gap-exceeded"
-    assert finding["trial_id"] == "trial-02"
+    assert finding["trial_id"] == "hallway"
     assert finding["summary"] == "Channel /base_pose has a gap of 0.08 s, over the limit of 0.05 s."
 
 
@@ -580,17 +579,17 @@ def test_a_recording_that_differs_from_media_json_is_a_file_mismatch(tmp_path: P
     check = _check(_run(folder, tmp_path, media))
     (finding,) = check["findings"]
     assert finding["category"] == "media-file-mismatch"
-    assert finding["trial_id"] == "trial-01"
+    assert finding["trial_id"] == "hallway"
     assert finding["summary"] == "The recording's size or sha256 differs from media.json."
 
 
 def test_a_size_that_differs_from_media_json_is_a_file_mismatch(tmp_path: Path) -> None:
     folder = _evidence(tmp_path)
     media = _media(tmp_path, folder)
-    rec.edit_media(media, lambda d: d["trials"][1]["mcap"].update(bytes=1))
+    rec.edit_media(media, lambda d: d["trials"][0]["mcap"].update(bytes=1))
     check = _check(_run(folder, tmp_path, media))
     assert [(i["category"], i["trial_id"]) for i in check["findings"]] == [
-        ("media-file-mismatch", "trial-02")
+        ("media-file-mismatch", "hallway")
     ]
 
 
@@ -604,11 +603,11 @@ def test_a_media_json_without_the_digest_is_a_file_mismatch(tmp_path: Path) -> N
 def test_an_observation_that_differs_from_the_evidence_is_a_link_mismatch(tmp_path: Path) -> None:
     folder = _evidence(tmp_path)
     media = _media(tmp_path, folder)
-    rec.edit_media(media, lambda d: d["trials"][2].update(observation_sha256="f" * 64))
+    rec.edit_media(media, lambda d: d["trials"][0].update(observation_sha256="f" * 64))
     check = _check(_run(folder, tmp_path, media))
     (finding,) = check["findings"]
     assert finding["category"] == "observation-link-mismatch"
-    assert finding["trial_id"] == "trial-03"
+    assert finding["trial_id"] == "hallway"
     assert (
         finding["summary"] == "The observation_sha256 in media.json differs from the run evidence."
     )
@@ -632,8 +631,8 @@ def test_every_category_is_reachable_and_in_the_contract() -> None:
 
 def test_percentage_is_the_share_of_judged_recordings_without_a_finding(tmp_path: Path) -> None:
     document, check = _doctored(tmp_path, channels=_gap_at(10, 200_000_000))
-    assert check["percentage"] == pytest.approx(100 * 2 / 3)
-    assert document["integrity"]["run"]["percentage"] == pytest.approx(100 * 2 / 3)
+    assert check["percentage"] == pytest.approx(0)
+    assert document["integrity"]["run"]["percentage"] == pytest.approx(0)
     _conforming_error(document)
 
 
@@ -643,7 +642,7 @@ def test_one_trial_with_two_findings_counts_once(tmp_path: Path) -> None:
     channels = {1: {rec.POSE: times}}
     _, check = _doctored(tmp_path, channels=channels)
     assert sorted(_categories(check)) == ["missing-channel", "timestamps-backwards"]
-    assert check["percentage"] == pytest.approx(100 * 2 / 3)
+    assert check["percentage"] == pytest.approx(0)
 
 
 def test_findings_follow_the_trial_order_and_the_contract_order_within_a_trial(
@@ -658,7 +657,7 @@ def test_findings_follow_the_trial_order_and_the_contract_order_within_a_trial(
             rec.write_mcap(path, {rec.POSE: times})
 
     media = _media(tmp_path, folder, edit=edit)
-    rec.edit_media(media, lambda d: d["trials"][1].update(observation_sha256="e" * 64))
+    rec.edit_media(media, lambda d: d["trials"][0].update(observation_sha256="e" * 64))
     check = _check(_run(folder, tmp_path, media))
     assert _categories(check) == [
         "missing-channel",
@@ -681,7 +680,7 @@ def test_the_checks_are_reported_in_order(tmp_path: Path) -> None:
 def test_recording_findings_leave_the_trial_statuses_to_completeness(tmp_path: Path) -> None:
     document, check = _doctored(tmp_path, channels=_gap_at(10, 200_000_000))
     assert check["findings"]
-    assert [t["test_system_status"] for t in document["integrity"]["trials"]] == ["COMPLETED"] * 3
+    assert [t["test_system_status"] for t in document["integrity"]["trials"]] == ["COMPLETED"]
     assert _check(document, "completeness")["findings"] == []
 
 
@@ -691,18 +690,18 @@ def test_a_recording_is_judged_only_when_its_file_is_present(tmp_path: Path) -> 
     where it used to read COMPLETED and 100 (livingproof-evaluator-run#18)."""
     folder = _evidence(tmp_path)
     media = _media(tmp_path, folder)
-    (media / "mcap" / "trial-03.mcap").unlink()
+    (media / "mcap" / "recording.mcap").unlink()
     document = _run(folder, tmp_path, media)
     check = _check(document)
-    assert check["applicable"] is True and check["findings"] == []
-    assert check["percentage"] == 100
-    assert _not_checked(check) == [("trial-03", "not-present")]
-    assert _completeness(document) == {"trial-03": "missing-recording"}
+    assert check["applicable"] is False and check["findings"] == []
+    assert "percentage" not in check
+    assert _not_checked(check) == [("hallway", "not-present")]
+    assert _completeness(document) == {"hallway": "missing-recording"}
     completeness = _check(document, "completeness")
-    assert completeness["percentage"] == pytest.approx(100 * 2 / 3)
+    assert completeness["percentage"] == pytest.approx(0)
     run = document["integrity"]["run"]
     assert (run["test_system_status"], run["conclusion"]) == ("ERROR", "INCONCLUSIVE")
-    assert "Recording of trial-03" in base.not_checked_labels(document)
+    assert "Recording of hallway" in base.not_checked_labels(document)
     _conforming_error(document)
 
 
@@ -710,30 +709,38 @@ def test_a_trial_media_json_does_not_list_is_not_recorded_and_completeness_stays
     tmp_path: Path,
 ) -> None:
     folder = _evidence(tmp_path)
-    media = _media(tmp_path, folder, indexes=(1, 2))
+    media = _media(tmp_path, folder)
+
+    def other(document: dict) -> None:
+        document["trials"][0]["observation_sha256"] = "ab" * 32
+        document["trials"].append(
+            {
+                "observation_sha256": "cd" * 32,
+                "mcap": {"path": "mcap/other.mcap", "bytes": 1, "sha256": "0" * 64},
+            }
+        )
+
+    rec.edit_media(media, other)
     document = _run(folder, tmp_path, media)
     check = _check(document)
-    assert check["findings"] == [] and check["percentage"] == 100
-    assert _not_checked(check) == [("trial-03", "not-recorded")]
+    assert check["findings"] == [] and check["applicable"] is False
+    assert _not_checked(check) == [("hallway", "not-recorded")]
     assert _check(document, "completeness")["findings"] == []
     assert document["integrity"]["run"]["success"] is True
-    assert "Recording of trial-03" in base.not_checked_labels(document)
+    assert "Recording of hallway" in base.not_checked_labels(document)
     assert base._validate(document) == []
 
 
 def test_a_missing_recording_is_not_a_recording_finding(tmp_path: Path) -> None:
     folder = _evidence(tmp_path)
     media = _media(tmp_path, folder, edit=lambda i, p: rec.truncate(p) if i == 2 else None)
-    (media / "mcap" / "trial-01.mcap").unlink()
+    (media / "mcap" / "recording.mcap").unlink()
     document = _run(folder, tmp_path, media)
     check = _check(document)
     assert check["findings"] == []
-    assert _not_checked(check) == [("trial-01", "not-present"), ("trial-02", "not-present")]
-    assert check["percentage"] == 100
-    assert _completeness(document) == {
-        "trial-01": "missing-recording",
-        "trial-02": "truncated-recording",
-    }
+    assert _not_checked(check) == [("hallway", "not-present")]
+    assert check["applicable"] is False
+    assert _completeness(document) == {"hallway": "missing-recording"}
 
 
 def test_with_no_recording_present_nothing_is_judged_and_completeness_says_why(
@@ -746,8 +753,8 @@ def test_with_no_recording_present_nothing_is_judged_and_completeness_says_why(
     document = _run(folder, tmp_path, media)
     check = _check(document)
     assert check["applicable"] is False and check["findings"] == [] and "limits" not in check
-    assert _not_checked(check) == [(f"trial-0{i}", "not-present") for i in (1, 2, 3)]
-    assert _completeness(document) == {f"trial-0{i}": "missing-recording" for i in (1, 2, 3)}
+    assert _not_checked(check) == [("hallway", "not-present")]
+    assert _completeness(document) == {"hallway": "missing-recording"}
     assert document["integrity"]["run"]["percentage"] == 0
     assert base._validate(document) == []
 
@@ -774,10 +781,10 @@ def test_a_recording_path_that_leaves_the_media_directory_is_not_read(
     rec.edit_media(media, lambda d: d["trials"][0]["mcap"].update(path=path))
     document = _run(folder, tmp_path, media)
     check = _check(document)
-    assert "trial-01" not in {i["trial_id"] for i in check["findings"]}
-    assert check["percentage"] == 100
-    assert _not_checked(check) == [("trial-01", "not-present")]
-    assert _completeness(document) == {"trial-01": "missing-recording"}
+    assert "hallway" not in {i["trial_id"] for i in check["findings"]}
+    assert check["applicable"] is False
+    assert _not_checked(check) == [("hallway", "not-present")]
+    assert _completeness(document) == {"hallway": "missing-recording"}
 
 
 def test_a_media_json_with_a_malformed_trial_list_is_refused(tmp_path: Path) -> None:
@@ -786,7 +793,7 @@ def test_a_media_json_with_a_malformed_trial_list_is_refused(tmp_path: Path) -> 
     rec.edit_media(media, lambda d: d.update(trials="nope"))
     check = _check(_run(folder, tmp_path, media))
     assert check["applicable"] is True and check["success"] is False
-    assert _categories(check) == ["media-file-mismatch"] * 3
+    assert _categories(check) == ["media-file-mismatch"]
 
 
 def test_text_from_evidence_is_shown_escaped(tmp_path: Path) -> None:
@@ -804,9 +811,21 @@ def test_the_descriptor_keeps_what_was_not_checked_when_the_summary_is_long(
 ) -> None:
     """A not-checked recording is its own facts row, even when many other rows are present."""
     folder = _evidence(tmp_path)
-    media = _media(tmp_path, folder, indexes=(1, 2))
+    media = _media(tmp_path, folder)
+    rec.edit_media(
+        media,
+        lambda d: (
+            d["trials"][0].update(observation_sha256="ab" * 32),
+            d["trials"].append(
+                {
+                    "observation_sha256": "cd" * 32,
+                    "mcap": {"path": "mcap/other.mcap", "bytes": 1, "sha256": "0" * 64},
+                }
+            ),
+        ),
+    )
     document = _run(folder, tmp_path, media)
-    assert "Recording of trial-03" in base.not_checked_labels(document)
+    assert "Recording of hallway" in base.not_checked_labels(document)
     assert base._validate(document) == []
 
 
@@ -817,7 +836,7 @@ def test_the_command_line_takes_the_media_directory(tmp_path: Path) -> None:
     assert main([str(folder / "manifest.json"), "--media", str(media), "--out", str(out)]) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
     assert _categories(_check(result)) == []
-    assert _completeness(result) == {"trial-01": "truncated-recording"}
+    assert _completeness(result) == {"hallway": "truncated-recording"}
     out2 = tmp_path / "result2.json"
     assert main([str(folder / "manifest.json"), "--out", str(out2)]) == 0
     assert _check(json.loads(out2.read_text(encoding="utf-8")))["applicable"] is False
@@ -851,15 +870,22 @@ def _real_media(tmp_path: Path) -> Path:
 def _real_outcome(media: Path, gap: object):
     document = json.loads((media / "media.json").read_text(encoding="utf-8"))
     observation = document["trials"][0]["observation_sha256"]
-    results = {i: {"index": i, "sha256": observation} for i in (1, 2, 3)}
-    manifest = {"plan": {"recording": {"max_gap_seconds": gap}}}
-    return module().from_evidence(manifest, media, 3, results)
+    manifest = {
+        "plan": {"recording": {"max_gap_seconds": gap}},
+        "trial": {
+            "name": "hallway",
+            "path": "trials/hallway/trial.json",
+            "sha256": observation,
+            "outcome": "PASS",
+        },
+    }
+    return module().from_evidence(manifest, media, manifest["trial"])
 
 
 def test_the_real_run_media_passes(tmp_path: Path) -> None:
     outcome = _real_outcome(_real_media(tmp_path), 0.05)
     assert outcome.applicable and outcome.findings == []
-    assert outcome.judged == 3 and outcome.percentage == 100
+    assert outcome.judged == 1 and outcome.percentage == 100
     assert outcome.limits == {"max_gap_seconds": 0.05}
 
 
@@ -871,7 +897,7 @@ def test_the_real_gap_equal_to_the_limit_is_not_a_finding(tmp_path: Path) -> Non
 def test_the_real_gap_over_a_tighter_limit_is_a_finding(tmp_path: Path) -> None:
     outcome = _real_outcome(_real_media(tmp_path), 0.0199)
     assert {i["category"] for i in outcome.findings} == {"message-gap-exceeded"}
-    assert len(outcome.findings) == 6  # three trials, two channels
+    assert len(outcome.findings) == 2  # the one trial, two channels
     assert outcome.findings[0]["summary"] == (
         "Channel /base_pose has a gap of 0.02 s, over the limit of 0.0199 s."
     )
@@ -1152,14 +1178,14 @@ def test_a_recording_that_is_a_link_out_of_the_media_directory_is_not_read(tmp_p
     media = _media(tmp_path, folder)
     outside = tmp_path / "outside.mcap"
     rec.write_mcap(outside)
-    target = media / "mcap" / "trial-01.mcap"
+    target = media / "mcap" / "recording.mcap"
     target.unlink()
     target.symlink_to(outside)
     document = _run(folder, tmp_path, media)
-    assert "trial-01" not in {i["trial_id"] for i in _check(document)["findings"]}
-    assert _not_checked(_check(document)) == [("trial-01", "not-present")]
-    assert _completeness(document) == {"trial-01": "missing-recording"}
-    assert "Recording of trial-01" in base.not_checked_labels(document)
+    assert "hallway" not in {i["trial_id"] for i in _check(document)["findings"]}
+    assert _not_checked(_check(document)) == [("hallway", "not-present")]
+    assert _completeness(document) == {"hallway": "missing-recording"}
+    assert "Recording of hallway" in base.not_checked_labels(document)
 
 
 @pytest.mark.parametrize("bad", [0, -1, -0.5, "0.1", True, None, float("nan"), float("inf")])
@@ -1182,10 +1208,19 @@ def test_a_recording_for_a_trial_with_no_result_row_is_not_judged(tmp_path: Path
     media = _media(tmp_path, folder)
     path = folder / "manifest.json"
     document = json.loads(path.read_text(encoding="utf-8"))
-    del document["trials"]["results"][1]
+    document["trial"]["path"] = "trials/hallway/missing.json"
+    document["trial"]["sha256"] = "0" * 64
     path.write_text(json.dumps(document), encoding="utf-8")
+    rec.edit_media(
+        media,
+        lambda d: d["trials"].append(
+            {
+                "observation_sha256": "cd" * 32,
+                "mcap": {"path": "mcap/other.mcap", "bytes": 1, "sha256": "0" * 64},
+            }
+        ),
+    )
     result = _run(folder, tmp_path, media)
     check = _check(result)
-    assert check["applicable"] is True and check["findings"] == []
-    assert check["percentage"] == 100
+    assert check["applicable"] is False and check["findings"] == []
     assert [i["category"] for i in _check(result, "completeness")["findings"]] == ["missing-trial"]

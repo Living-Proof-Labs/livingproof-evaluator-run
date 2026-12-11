@@ -10,8 +10,8 @@ that the rules fix: applicable, percentage, findings as (category, trial_id) pai
 summary, and for termination its referrals.
 
 Five checks have a rule that changed in a later check version. ``pins`` is 1.1.0 only (its
-1.0.0 rule divided by five and had no ``not_checked``). ``termination``, ``plan_conformance``
-and ``completeness_applicable`` take ``version`` and **default to 1.1.0**. ``recording``
+1.0.0 rule divided by five and had no ``not_checked``). ``termination`` and ``completeness_applicable`` take ``version`` and **default to 1.1.0**.
+``plan_conformance`` is **1.2.0** only (command speed; it takes no version). ``recording``
 defaults to **1.2.0**, its current rule; pass ``"1.1.0"`` or ``"1.0.0"`` for an earlier one.
 1.1.0 never allows ``simulation-broken``, reports ``not_checked`` (recording and
 plan-conformance), and leaves a file with no valid footer to completeness. 1.2.0 adds
@@ -21,6 +21,7 @@ Where a check reports ``not_checked``, its subjects are outside the denominator 
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 COMPLETENESS_CATEGORY = {"timeout": "ended-by-timeout", "crash": "ended-by-crash"}
@@ -95,104 +96,51 @@ def _not_applicable() -> dict[str, Any]:
     return {"applicable": False, "findings": []}
 
 
-def _trial_path(index: int) -> str:
-    return f"trials/trial-{index:02d}.json"
+def _speed_value(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False)
 
 
-def plan_conformance(payload: dict[str, Any], version: str = "1.1.0") -> dict[str, Any] | None:
-    """The plan, the trials and the lock agree. Subjects are the comparisons made,
-    one per index 1..N, and one per result entry whose index is outside 1..N."""
+def plan_conformance(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """The plan and the lock agree on command speed. There is no earlier version of this rule."""
     evidence = payload.get("evidence", {}).get("plan-conformance")
     if evidence is None:
         return None
     if not evidence.get("preconditions", {}).get("met", True):
-        return _not_applicable() if version == "1.0.0" else {**_not_applicable(), "not_checked": []}
-    planned = evidence["plan"]["trial_count"]
-    results = evidence["trials"]["results"]
+        return {**_not_applicable(), "not_checked": []}
+    plan = evidence.get("plan") if isinstance(evidence.get("plan"), dict) else {}
+    lock = evidence.get("lock") if isinstance(evidence.get("lock"), dict) else None
+    lock_plan = lock.get("plan") if isinstance(lock, dict) else None
+    lock_plan = lock_plan if isinstance(lock_plan, dict) else None
+    plan_speed = plan.get("command_speed") if "command_speed" in plan else None
+    has_lock_speed = isinstance(lock_plan, dict) and "command_speed" in lock_plan
+    if plan_speed is None or not has_lock_speed:
+        return {
+            "applicable": False,
+            "findings": [],
+            "not_checked": [{"subject": "lock-command-speed", "reason": "not-declared"}],
+        }
+    lock_speed = lock_plan["command_speed"]
     findings: list[dict[str, Any]] = []
-    subjects = 0
     failing = 0
-
-    counts = [
-        ("trials.count", evidence["trials"]["count"]),
-        ("the number of trials.results entries", len(results)),
-    ]
-    lock_plan = evidence.get("lock", {}).get("plan")
-    if lock_plan is not None:
-        counts.append(("the lock's plan trial count", lock_plan["trial_count"]))
-    for name, value in counts:
-        subjects += 1
-        if value != planned:
-            failing += 1
-            findings.append(
-                _finding(
-                    "trial-count-mismatch",
-                    f"The plan has {planned} trials and {name} is {value}.",
-                )
+    both_speeds = all(
+        isinstance(value, int | float) and not isinstance(value, bool) and value > 0
+        for value in (plan_speed, lock_speed)
+    )
+    if not (both_speeds and plan_speed == lock_speed):
+        failing = 1
+        findings.append(
+            _finding(
+                "command-speed-mismatch",
+                f"The plan's command_speed is {_speed_value(plan_speed)}"
+                f" and the lock's is {_speed_value(lock_speed)}.",
             )
-    plan_speed = evidence["plan"].get("command_speed")
-    if lock_plan is not None and plan_speed is not None and "command_speed" in lock_plan:
-        subjects += 1
-        if lock_plan["command_speed"] != plan_speed:
-            failing += 1
-            findings.append(
-                _finding(
-                    "command-speed-mismatch",
-                    f"The plan's command_speed is {plan_speed}"
-                    f" and the lock's is {lock_plan['command_speed']}.",
-                )
-            )
-    for index in range(1, planned + 1):
-        subjects += 1
-        entries = [entry for entry in results if entry["index"] == index]
-        slot_findings: list[dict[str, Any]] = []
-        if not entries:
-            slot_findings.append(
-                _finding("index-missing", f"No trials.results entry has index {index}.")
-            )
-        elif len(entries) > 1:
-            slot_findings.append(
-                _finding(
-                    "index-duplicate",
-                    f"{len(entries)} trials.results entries have index {index}.",
-                )
-            )
-        for entry in entries:
-            if entry["path"] != _trial_path(index):
-                slot_findings.append(
-                    _finding(
-                        "path-mismatch",
-                        f"The entry for index {index} has path {entry['path']},"
-                        f" not {_trial_path(index)}.",
-                    )
-                )
-        if slot_findings:
-            failing += 1
-            findings.extend(slot_findings)
-    for entry in results:
-        if not 1 <= entry["index"] <= planned:
-            subjects += 1
-            failing += 1
-            findings.append(
-                _finding(
-                    "index-out-of-range",
-                    f"A trials.results entry has index {entry['index']}, outside 1 to {planned}.",
-                )
-            )
-    # The comparisons with the lock that were not made are not in the subjects either.
-    not_checked: list[dict[str, Any]] = []
-    if lock_plan is None:
-        not_checked.append({"subject": "lock-trial-count", "reason": "not-declared"})
-    if lock_plan is None or plan_speed is None or "command_speed" not in lock_plan:
-        not_checked.append({"subject": "lock-command-speed", "reason": "not-declared"})
-    result = {
+        )
+    return {
         "applicable": True,
-        "percentage": _share(subjects - failing, subjects),
+        "percentage": _share(1 - failing, 1),
         "findings": findings,
+        "not_checked": [],
     }
-    if version != "1.0.0":
-        result["not_checked"] = not_checked
-    return result
 
 
 PIN_SUBJECTS = ("specs", "runner", "verifier", "world", "configuration")

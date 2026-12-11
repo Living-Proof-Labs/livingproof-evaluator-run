@@ -269,7 +269,7 @@ def test_a_bomb_in_a_run_is_a_recording_over_limit_finding(tmp_path: Path) -> No
     assert base._categories(check) == ["recording-over-limit"]
     assert check["not_checked"] == []
     (found,) = check["findings"]
-    assert found["trial_id"] == "trial-02" and found["classification"] == "test_system"
+    assert found["trial_id"] == "hallway" and found["classification"] == "test_system"
     assert found["summary"] == (
         "The recording expands past the reader's chunk-bytes limit of 33554432 bytes,"
         " so it was not fully read."

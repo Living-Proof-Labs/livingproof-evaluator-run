@@ -6,17 +6,11 @@
     "content": {
       "scenario": "walk-hallway",
       "plan": {
-        "trials": {
-          "count": 4
-        },
         "command_speed": 2.0
       }
     }
   },
   "plan": {
-    "trials": {
-      "count": 5
-    },
     "command_speed": 1.0
   },
   "preconditions": [
@@ -26,39 +20,10 @@
       "detail": "walk-hallway"
     }
   ],
-  "trials": {
-    "count": 6,
-    "results": [
-      {
-        "index": 1,
-        "path": "trials/trial-01.json",
-        "sha256": "98c84d7f4730189889d264ba1bfe042275a9c2fcde144f946f8a800bcb9fc48a",
-        "outcome": "crossed_exit"
-      },
-      {
-        "index": 2,
-        "path": "trials/trial-02.json",
-        "sha256": "b9d2361f13cad48f756d824b66d601ca06ca92774902971ad1f4dc0cd62cc25a",
-        "outcome": "crossed_exit"
-      },
-      {
-        "index": 2,
-        "path": "trials/trial-02.json",
-        "sha256": "b9d2361f13cad48f756d824b66d601ca06ca92774902971ad1f4dc0cd62cc25a",
-        "outcome": "crossed_exit"
-      },
-      {
-        "index": 4,
-        "path": "trials/trial-03.json",
-        "sha256": "0ee303d03256bffd1565b9d65f240e2a02ce5c7975caeb4560fba87ba3a91881",
-        "outcome": "crossed_exit"
-      },
-      {
-        "index": 7,
-        "path": "trials/trial-07.json",
-        "sha256": "62d27e5f68551946eb81b010aade0b9798fcb0ff1b05bec22ee5123cbf0960b2",
-        "outcome": "crossed_exit"
-      }
-    ]
+  "trial": {
+    "name": "hallway",
+    "path": "trials/hallway/trial.json",
+    "sha256": "98c84d7f4730189889d264ba1bfe042275a9c2fcde144f946f8a800bcb9fc48a",
+    "outcome": "PASS"
   }
 }

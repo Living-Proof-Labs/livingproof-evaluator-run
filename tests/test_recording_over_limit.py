@@ -103,7 +103,7 @@ def test_a_bomb_in_a_run_keeps_the_trial_present_and_judged(tmp_path: Path) -> N
 
     _document, check = rt._doctored(tmp_path, edit=swap)
     assert [(f["trial_id"], f["category"]) for f in check["findings"]] == [
-        ("trial-03", "recording-over-limit")
+        ("hallway", "recording-over-limit")
     ]
-    assert check["percentage"] == pytest.approx(100 * 2 / 3)
+    assert check["percentage"] == pytest.approx(0)
     assert check["not_checked"] == []

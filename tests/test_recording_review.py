@@ -83,18 +83,18 @@ def test_a_hostile_recording_is_incomplete_without_a_crash_or_a_large_allocation
 def test_a_hostile_recording_in_a_run_is_a_finding_not_a_crash(tmp_path: Path) -> None:
     folder = _evidence(tmp_path)
     media = _media(tmp_path, folder)
-    target = media / "mcap" / "trial-02.mcap"
+    target = media / "mcap" / "recording.mcap"
     target.write_bytes(HOSTILE["declared record length of 2^62"])
     document = json.loads((media / "media.json").read_text(encoding="utf-8"))
-    document["trials"][1]["mcap"]["bytes"] = target.stat().st_size
-    document["trials"][1]["mcap"]["sha256"] = rec.sha256(target)
+    document["trials"][0]["mcap"]["bytes"] = target.stat().st_size
+    document["trials"][0]["mcap"]["sha256"] = rec.sha256(target)
     (media / "media.json").write_text(json.dumps(document), encoding="utf-8")
     result = _run(folder, tmp_path, media)
     check = _check(result)
     assert check["findings"] == []
-    assert [i["trial_id"] for i in check["not_checked"]] == ["trial-02"]
+    assert [i["trial_id"] for i in check["not_checked"]] == ["hallway"]
     completeness = _check(result, "completeness")
     assert [(i["trial_id"], i["category"]) for i in completeness["findings"]] == [
-        ("trial-02", "truncated-recording")
+        ("hallway", "truncated-recording")
     ]
     assert base._validate(result) == []

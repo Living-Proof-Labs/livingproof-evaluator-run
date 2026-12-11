@@ -32,7 +32,7 @@ def _real(tmp_path: Path, name: str) -> tuple[Path, Path]:
     path = folder / "manifest.json"
     manifest = json.loads(path.read_text(encoding="utf-8"))
     observed = json.loads((media / "media.json").read_text(encoding="utf-8"))["trials"][0]
-    manifest["trials"]["results"][0]["sha256"] = observed["observation_sha256"]
+    manifest["trial"]["sha256"] = observed["observation_sha256"]
     path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return folder, media
 
@@ -75,7 +75,8 @@ def test_a_real_robot_file_that_is_empty_garbage_or_cut_short_is_media_file_mism
     damage, tmp_path
 ):
     folder, media = _real(tmp_path, "sim-3.9.0-pub")
-    path = media / "mcap" / "trial-01.robot.mcap"
+    listed = json.loads((media / "media.json").read_text(encoding="utf-8"))
+    path = media / listed["trials"][0]["robot_mcap"]["path"]
     if damage == "empty":
         path.write_bytes(b"")
     elif damage == "garbage":
@@ -85,7 +86,7 @@ def test_a_real_robot_file_that_is_empty_garbage_or_cut_short_is_media_file_mism
     _relist(media)  # media.json agrees with the damaged file, so only the content is wrong
     check = _verdict(tmp_path, folder, media)
     assert _categories(check) == ["media-file-mismatch"]
-    assert check["findings"][0]["trial_id"] == "trial-01"
+    assert check["findings"][0]["trial_id"] == "hallway"
 
 
 def test_a_real_robot_file_with_a_changed_size_or_digest_is_media_file_mismatch(tmp_path):
@@ -118,7 +119,8 @@ def test_a_robot_gap_equal_to_the_limit_passes_and_one_step_over_does_not(tmp_pa
     for index, (times, expected) in enumerate(((equal, []), (over, ["message-gap-exceeded"]))):
         base = tmp_path / str(index)
         folder, media = _real(base, "sim-3.9.0-pub")
-        rec.write_mcap(media / "mcap" / "trial-01.robot.mcap", {ESTIMATED: times})
+        listed = json.loads((media / "media.json").read_text(encoding="utf-8"))
+        rec.write_mcap(media / listed["trials"][0]["robot_mcap"]["path"], {ESTIMATED: times})
         _relist(media)
         assert _categories(_verdict(base, folder, media)) == expected
 
@@ -126,8 +128,9 @@ def test_a_robot_gap_equal_to_the_limit_passes_and_one_step_over_does_not(tmp_pa
 def test_a_trial_whose_sim_file_is_missing_is_left_to_completeness(tmp_path):
     """The robot file is judged only for a trial whose sim file was judged."""
     folder, media = _real(tmp_path, "sim-3.9.0-pub")
-    (media / "mcap" / "trial-01.mcap").unlink()
-    (media / "mcap" / "trial-01.robot.mcap").write_bytes(b"garbage")
+    listed = json.loads((media / "media.json").read_text(encoding="utf-8"))
+    (media / listed["trials"][0]["mcap"]["path"]).unlink()
+    (media / listed["trials"][0]["robot_mcap"]["path"]).write_bytes(b"garbage")
     check = _verdict(tmp_path, folder, media)
     assert check["findings"] == []
 

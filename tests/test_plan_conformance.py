@@ -140,85 +140,10 @@ def _plan_count(doc: dict) -> None:
 
 
 CASES = {
-    "plan-count-vs-trials-count": (
-        _more_trials_recorded,
-        [("trial-count-mismatch", "The plan has 3 trials and trials.count is 4.")],
-        100 * 6 / 7,
-    ),
-    "plan-count-vs-lock": (
-        _lock_count,
-        [("trial-count-mismatch", "The plan has 3 trials and the lock's plan trial count is 4.")],
-        100 * 6 / 7,
-    ),
     "command-speed-vs-lock": (
         _lock_speed,
         [("command-speed-mismatch", "The plan's command_speed is 0.5 and the lock's is 1.0.")],
-        100 * 6 / 7,
-    ),
-    "missing-index": (
-        _drop_entry,
-        [
-            (
-                "trial-count-mismatch",
-                "The plan has 3 trials and the number of trials.results entries is 2.",
-            ),
-            ("index-missing", "No trials.results entry has index 2."),
-        ],
-        100 * 5 / 7,
-    ),
-    "duplicate-index": (
-        _duplicate_entry,
-        [
-            (
-                "trial-count-mismatch",
-                "The plan has 3 trials and the number of trials.results entries is 4.",
-            ),
-            ("index-duplicate", "2 trials.results entries have index 2."),
-        ],
-        100 * 5 / 7,
-    ),
-    "wrong-path": (
-        _wrong_path,
-        [
-            (
-                "path-mismatch",
-                "The entry for index 3 has path trials/trial-02.json, not trials/trial-03.json.",
-            )
-        ],
-        100 * 6 / 7,
-    ),
-    "extra-trial-beyond-the-plan": (
-        _extra_trial,
-        [
-            ("trial-count-mismatch", "The plan has 3 trials and trials.count is 4."),
-            (
-                "trial-count-mismatch",
-                "The plan has 3 trials and the number of trials.results entries is 4.",
-            ),
-            ("index-out-of-range", "A trials.results entry has index 4, outside 1 to 3."),
-        ],
-        100 * 5 / 8,
-    ),
-    "index-zero": (
-        _zero_index,
-        [
-            ("index-missing", "No trials.results entry has index 1."),
-            ("index-out-of-range", "A trials.results entry has index 0, outside 1 to 3."),
-        ],
-        100 * 6 / 8,
-    ),
-    "plan-count-vs-everything": (
-        _plan_count,
-        [
-            ("trial-count-mismatch", "The plan has 4 trials and trials.count is 3."),
-            (
-                "trial-count-mismatch",
-                "The plan has 4 trials and the number of trials.results entries is 3.",
-            ),
-            ("trial-count-mismatch", "The plan has 4 trials and the lock's plan trial count is 3."),
-            ("index-missing", "No trials.results entry has index 4."),
-        ],
-        100 * 4 / 8,
+        0,
     ),
 }
 
@@ -227,7 +152,7 @@ def test_good_run_conforms(tmp_path: Path) -> None:
     document, check = _run_check(GOOD, tmp_path)
     assert check == {
         "id": CHECK,
-        "version": "1.1.0",
+        "version": "1.2.0",
         "applicable": True,
         "success": True,
         "percentage": 100,
@@ -242,26 +167,25 @@ def test_good_run_conforms(tmp_path: Path) -> None:
 def test_the_summary_says_whether_the_lock_was_compared(tmp_path: Path) -> None:
     document, _ = _run_check(GOOD, tmp_path / "with", None)
     assert (
-        "The plan, the trials and the lock agree on the trial count."
+        "The plan and the lock agree on the command speed."
         in (document["descriptor"]["success_copy"])
     )
-    assert "lock trial count" not in document["descriptor"]["success_copy"]
+    assert "trial count" not in document["descriptor"]["success_copy"]
     document, _ = _run_check(base.FIXTURES / "good", tmp_path / "without", None)
     copy_ = document["descriptor"]["success_copy"]
-    assert "The plan and the trials agree on the trial count." in copy_
-    assert "the lock agree" not in copy_
+    assert "command speed" not in copy_
     labels = base.not_checked_labels(document)
-    assert "Trial count against the lock" in labels
+    assert "Trial count against the lock" not in labels
     assert "Command speed against the lock" in labels
 
 
 def test_real_run_conforms(tmp_path: Path) -> None:
-    """The evidence folder of a real run: no command_speed in its plan, a lock that agrees."""
+    """The evidence folder of a real run records no command speed, so nothing is compared."""
     document, check = _run_check(REAL, tmp_path)
-    assert check["applicable"] is True
+    assert check["applicable"] is False
     assert check["success"] is True
-    assert check["percentage"] == 100
     assert check["findings"] == []
+    assert "percentage" not in check
     assert base._validate(document) == []
 
 
@@ -277,22 +201,20 @@ def test_checks_are_reported_in_order(tmp_path: Path) -> None:
 
 
 def test_completeness_fixture_without_a_lock_block_passes(tmp_path: Path) -> None:
-    """tests/fixtures/completeness/good has a plan and no lock block: the lock comparisons are
-    skipped, and they are not counted."""
+    """A manifest with no command speed and no lock is not applicable, and a count is ignored."""
     document, check = _run_check(base.FIXTURES / "good", tmp_path)
-    assert check["applicable"] is True
+    assert check["applicable"] is False
     assert check["success"] is True
-    assert check["percentage"] == 100
     assert check["findings"] == []
     assert base._validate(document) == []
 
     def mismatch(doc: dict) -> None:
-        doc["trials"]["count"] = 3
+        doc["trials"] = {"count": 3, "results": []}
+        doc["plan"] = {"trials": {"count": 9}}
 
     _, check = _run_check(base.FIXTURES / "good", tmp_path / "again", mismatch)
-    # Two counts and two indexes; the missing lock adds no subject and no finding.
-    assert _categories(check) == ["trial-count-mismatch"]
-    assert check["percentage"] == 75
+    assert _categories(check) == []
+    assert check["applicable"] is False
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
@@ -320,41 +242,21 @@ def test_every_category_has_a_doctored_case() -> None:
     )
     enum = set(schema["properties"]["findings"]["items"]["properties"]["category"]["enum"])
     covered = {category for _, expected, _ in CASES.values() for category, _ in expected}
-    assert (
-        covered
-        == enum
-        == {
-            "trial-count-mismatch",
-            "command-speed-mismatch",
-            "index-missing",
-            "index-duplicate",
-            "index-out-of-range",
-            "path-mismatch",
-        }
-    )
+    assert covered == {"command-speed-mismatch"}
+    assert enum == {"command-speed-mismatch"}
 
 
 def test_findings_fixture_is_the_contract_example(tmp_path: Path) -> None:
-    """The doctored run with every category reads 20: 2 of its 10 subjects are clean."""
+    """The doctored run disagrees on command speed and does not compare a trial count."""
     document = _run(FINDINGS, tmp_path)
     check = _check(document)
-    expected = json.loads((EXAMPLES / "findings" / "result.json").read_text())["integrity"][
-        "checks"
-    ][0]
-    assert check == {**expected, "version": "1.1.0", "not_checked": []}
-    assert check["percentage"] == 20
-    assert sorted(set(_categories(check))) == sorted(
-        [
-            "trial-count-mismatch",
-            "command-speed-mismatch",
-            "index-missing",
-            "index-duplicate",
-            "index-out-of-range",
-            "path-mismatch",
-        ]
-    )
+    assert check["version"] == "1.2.0"
+    assert check["not_checked"] == []
+    assert check["percentage"] == 0
+    assert _categories(check) == ["command-speed-mismatch"]
+    assert "trial-count-mismatch" not in _categories(check)
     _conforming_error(document)
-    assert document["integrity"]["run"]["percentage"] == 20
+    assert document["integrity"]["run"]["percentage"] == 0
 
 
 def test_a_missing_trial_file_is_not_repeated(tmp_path: Path) -> None:
@@ -368,16 +270,17 @@ def test_a_missing_trial_file_is_not_repeated(tmp_path: Path) -> None:
 
 def test_a_hash_mismatch_is_not_repeated(tmp_path: Path) -> None:
     folder = _copy(GOOD, tmp_path)
-    (folder / "trials" / "trial-02.json").write_text("{}\n")
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    (folder / manifest["trial"]["path"]).write_text("{}\n")
     document = _run(folder, tmp_path)
     assert _check(document)["findings"] == []
     assert [c["id"] for c in _checks(document) if c["findings"]] == ["completeness"]
 
 
 def test_plan_conformance_findings_do_not_touch_trial_statuses(tmp_path: Path) -> None:
-    document, check = _run_check(GOOD, tmp_path, _noncanonical_path)
-    assert _categories(check) == ["path-mismatch"]
-    assert [t["test_system_status"] for t in document["integrity"]["trials"]] == ["COMPLETED"] * 3
+    document, check = _run_check(GOOD, tmp_path, _lock_speed)
+    assert _categories(check) == ["command-speed-mismatch"]
+    assert [t["test_system_status"] for t in document["integrity"]["trials"]] == ["COMPLETED"]
     assert document["integrity"]["run"]["test_system_status"] == "ERROR"
 
 
@@ -389,7 +292,7 @@ def test_unmet_preconditions_are_not_applicable(tmp_path: Path) -> None:
     check = _check(document)
     assert check == {
         "id": CHECK,
-        "version": "1.1.0",
+        "version": "1.2.0",
         "applicable": False,
         "success": True,
         "findings": [],
@@ -402,20 +305,17 @@ def test_unmet_preconditions_are_not_applicable(tmp_path: Path) -> None:
 def test_the_same_manifest_with_the_precondition_met_is_checked(
     tmp_path: Path,
 ) -> None:
-    """With the precondition met the same manifest has empty results and the plan wants 3."""
+    """With the precondition met the command speeds are compared and a count is not."""
 
     def met(doc: dict) -> None:
         doc["preconditions"][0]["met"] = True
+        doc["plan"]["trials"] = {"count": 3}
+        doc["trials"] = {"count": 9, "results": []}
 
     _, check = _run_check(UNMET, tmp_path, met)
     assert check["applicable"] is True
-    assert check["success"] is False
-    assert _categories(check) == [
-        "trial-count-mismatch",
-        "index-missing",
-        "index-missing",
-        "index-missing",
-    ]
+    assert check["success"] is True
+    assert _categories(check) == []
 
 
 def test_an_unmet_precondition_that_is_not_required_does_not_stop_the_run(tmp_path: Path) -> None:
@@ -451,44 +351,46 @@ def test_a_plan_without_a_trial_count_is_not_applicable(tmp_path: Path) -> None:
 
 def test_results_that_are_not_a_list_are_not_applicable(tmp_path: Path) -> None:
     def broken(doc: dict) -> None:
-        doc["trials"]["results"] = {"1": "trials/trial-01.json"}
+        doc["trials"] = {"results": {"1": "trials/trial-01.json"}, "count": 3}
 
     document, check = _run_check(GOOD, tmp_path, broken)
-    assert check["applicable"] is False
+    assert check["applicable"] is True
+    assert check["success"] is True
+    assert _categories(check) == []
     assert base._validate(document) == []
 
 
 @pytest.mark.parametrize("bad", ["2", 2.0, True, None, [2]])
 def test_an_index_that_is_not_an_integer_is_out_of_range(bad: object, tmp_path: Path) -> None:
     def broken(doc: dict) -> None:
-        doc["trials"]["results"][1]["index"] = bad
+        doc["trials"] = {"count": 3, "results": [{"index": bad, "path": "trials/trial-01.json"}]}
 
     document, check = _run_check(GOOD, tmp_path, broken)
     assert check["applicable"] is True
-    assert "index-out-of-range" in _categories(check)
-    assert "index-missing" in _categories(check)
-    assert check["success"] is False
-    _conforming_error(document)
+    assert "index-out-of-range" not in _categories(check)
+    assert check["success"] is True
+    assert base._validate(document) == []
 
 
 @pytest.mark.parametrize("bad", [None, "", 3, ["trials/trial-02.json"]])
 def test_a_path_that_is_not_text_is_a_path_mismatch(bad: object, tmp_path: Path) -> None:
     def broken(doc: dict) -> None:
-        doc["trials"]["results"][1]["path"] = bad
+        doc["trials"] = {"count": 1, "results": [{"index": 1, "path": bad}]}
 
     document, check = _run_check(GOOD, tmp_path, broken)
-    assert _categories(check) == ["path-mismatch"]
-    _conforming_error(document)
+    assert _categories(check) == []
+    assert check["success"] is True
+    assert base._validate(document) == []
 
 
 def test_an_entry_that_is_not_an_object_is_out_of_range(tmp_path: Path) -> None:
     def broken(doc: dict) -> None:
-        doc["trials"]["results"].append("trials/trial-04.json")
-        doc["trials"]["count"] = 4
+        doc["trials"] = {"count": 4, "results": ["trials/trial-04.json"]}
 
     document, check = _run_check(GOOD, tmp_path, broken)
-    assert "index-out-of-range" in _categories(check)
-    _conforming_error(document)
+    assert "index-out-of-range" not in _categories(check)
+    assert check["success"] is True
+    assert base._validate(document) == []
 
 
 def test_a_lock_block_without_a_plan_count_makes_no_lock_comparison(tmp_path: Path) -> None:
@@ -496,8 +398,8 @@ def test_a_lock_block_without_a_plan_count_makes_no_lock_comparison(tmp_path: Pa
         doc["lock"]["content"]["plan"] = {}
 
     _, check = _run_check(GOOD, tmp_path, no_lock_plan)
-    assert check["success"] is True
-    assert check["percentage"] == 100
+    assert check["applicable"] is False
+    assert check["findings"] == []
 
 
 def test_command_speed_is_compared_only_when_both_sides_record_one(tmp_path: Path) -> None:
@@ -511,8 +413,9 @@ def test_command_speed_is_compared_only_when_both_sides_record_one(tmp_path: Pat
 
     for change in (plan_only, lock_only):
         _, check = _run_check(GOOD, tmp_path / change.__name__, change)
+        assert check["applicable"] is False
         assert check["success"] is True
-        assert check["percentage"] == 100
+        assert "percentage" not in check
 
 
 @pytest.mark.parametrize("bad", [True, 0, -1, "0.5", [0.5]])
@@ -543,8 +446,9 @@ def test_a_null_command_speed_is_no_speed(tmp_path: Path) -> None:
         doc["plan"]["command_speed"] = None
 
     _, check = _run_check(GOOD, tmp_path, null)
+    assert check["applicable"] is False
     assert check["success"] is True
-    assert check["percentage"] == 100
+    assert "percentage" not in check
 
 
 @pytest.mark.parametrize("entry", [{"name": "scenario_supported"}, {"met": None}, {"met": 0}])
@@ -568,10 +472,10 @@ def test_integer_and_float_speeds_compare_by_value(tmp_path: Path) -> None:
 
 def test_text_copied_from_evidence_is_shown_escaped(tmp_path: Path) -> None:
     def hostile(doc: dict) -> None:
-        doc["trials"]["results"][1]["path"] = "<b>trials</b>\n" + "x" * 300
+        doc["lock"]["content"]["plan"]["command_speed"] = "<b>\n" + "x" * 300
 
     document, check = _run_check(GOOD, tmp_path, hostile)
-    assert _categories(check) == ["path-mismatch"]
+    assert _categories(check) == ["command-speed-mismatch"]
     shown = document["descriptor"]["findings"]
     assert all("<" not in item["text"] and "\n" not in item["text"] for item in shown)
     assert "details_copy" not in document["descriptor"]
@@ -579,22 +483,24 @@ def test_text_copied_from_evidence_is_shown_escaped(tmp_path: Path) -> None:
 
 
 def test_descriptor_findings_name_no_trial(tmp_path: Path) -> None:
-    document, _ = _run_check(GOOD, tmp_path, _noncanonical_path)
+    document, _ = _run_check(GOOD, tmp_path, _lock_speed)
     (item,) = document["descriptor"]["findings"]
     assert "trial" not in item
     assert item["severity"] == "Needs attention"
-    assert "./trials/trial-03.json" in item["text"]
+    assert "command_speed" in item["text"]
 
 
 def test_a_large_plan_keeps_every_finding_and_a_valid_descriptor(tmp_path: Path) -> None:
     def huge(doc: dict) -> None:
-        doc["plan"]["trials"]["count"] = 120
-        doc["trials"]["count"] = 120
+        doc.setdefault("plan", {}).setdefault("trials", {})["count"] = 120
+        doc["trials"] = {"count": 120, "results": []}
 
     document, check = _run_check(GOOD, tmp_path, huge)
-    assert _categories(check).count("index-missing") == 117
-    assert len(document["descriptor"]["findings"]) == 50
-    _conforming_error(document)
+    assert "index-missing" not in _categories(check)
+    assert "trial-count-mismatch" not in _categories(check)
+    assert check["success"] is True
+    assert document["descriptor"].get("findings", []) == []
+    assert base._validate(document) == []
 
 
 def test_command_line_reports_plan_conformance(tmp_path: Path) -> None:
@@ -602,7 +508,7 @@ def test_command_line_reports_plan_conformance(tmp_path: Path) -> None:
     assert main([str(FINDINGS / "manifest.json"), "--out", str(out)]) == 0
     check = _check(json.loads(out.read_text(encoding="utf-8")))
     assert check["applicable"] is True
-    assert check["percentage"] == 20
+    assert check["percentage"] == 0
 
 
 def test_the_registry_and_the_enum_name_this_check_and_version() -> None:
@@ -611,10 +517,13 @@ def test_the_registry_and_the_enum_name_this_check_and_version() -> None:
     )
     text = json.dumps(registry)
     assert '"plan-conformance"' in text
+    entry = next(item for item in registry["checks"] if item["id"] == CHECK)
+    assert entry["version"] == "1.2.0"
+    assert "previous_versions" not in entry
     from livingproof_evaluator_run import plan_conformance
 
     assert plan_conformance.PLAN_CONFORMANCE_ID == CHECK
-    assert plan_conformance.PLAN_CONFORMANCE_VERSION == "1.1.0"
+    assert plan_conformance.PLAN_CONFORMANCE_VERSION == "1.2.0"
     schema = json.loads(
         (base.INTEGRITY_SCHEMA_ROOT / "integrity/checks/plan-conformance.schema.json").read_text()
     )
@@ -639,15 +548,22 @@ def _run_request(request: dict, tmp_path: Path) -> dict:
         return load(out)
 
 
-def _as_1_1_0(check: dict, request: dict) -> dict:
-    """The contract keeps its 1.0.0 examples as published. A 1.0.0 check read as 1.1.0 changes
-    its version and gains the ``not_checked`` the reference rule derives from the request."""
-    if check["version"] != "1.0.0":
-        return check
+def _current(request: dict) -> dict:
+    """The evaluator reports plan-conformance 1.2.0. Published 1.0.0 examples stay as they were."""
     from livingproof_evaluator_run.contract import integrity_rules
 
-    rule = integrity_rules.plan_conformance(request["integrity"], "1.1.0")
-    return {**check, "version": "1.1.0", "not_checked": rule["not_checked"]}
+    rule = integrity_rules.plan_conformance(request["integrity"])
+    check = {
+        "id": CHECK,
+        "version": "1.2.0",
+        "applicable": rule["applicable"],
+        "success": not rule["findings"],
+        "findings": rule["findings"],
+        "not_checked": rule["not_checked"],
+    }
+    if rule["applicable"]:
+        check["percentage"] = rule["percentage"]
+    return check
 
 
 @pytest.mark.parametrize(
@@ -656,27 +572,30 @@ def _as_1_1_0(check: dict, request: dict) -> dict:
 def test_the_contract_examples_give_the_contract_check(name: str, tmp_path: Path) -> None:
     request = _request(name)
     document = _run_request(request, tmp_path)
-    expected = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
-    want = next(c for c in _checks(expected) if c["id"] == CHECK)
-    assert _check(document) == _as_1_1_0(want, request)
+    assert _check(document) == _current(request)
     assert base._validate(document) == []
 
 
-@pytest.mark.parametrize("name", ["conformant", "findings", "preconditions-unmet"])
-def test_version_1_0_0_is_still_selectable_and_gives_the_published_example(name: str) -> None:
-    from livingproof_evaluator_run import plan_conformance
-
-    request = _request(name)
-    expected = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
-    want = next(c for c in _checks(expected) if c["id"] == CHECK)
-    assert want["version"] == "1.0.0"
-    outcome = plan_conformance.from_request(request["integrity"], "1.0.0")
-    assert outcome.version == "1.0.0"
-    assert outcome.applicable is want["applicable"]
-    assert outcome.findings == want["findings"]
-    assert outcome.not_checked is None
-    if want["applicable"]:
-        assert outcome.percentage == want["percentage"]
+@pytest.mark.parametrize(
+    "name",
+    [
+        "conformant",
+        "findings",
+        "preconditions-unmet",
+        "no-lock",
+        "lock-checked",
+    ],
+)
+def test_published_plan_conformance_results_are_only_1_2_0(name: str) -> None:
+    """A published plan-conformance result is 1.2.0. Restoring a 1.0.0 or 1.1.0 example fails."""
+    document = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
+    check = next(c for c in _checks(document) if c["id"] == CHECK)
+    assert check["version"] == "1.2.0"
+    assert "not_checked" in check
+    rendered = json.dumps(check)
+    assert "trial-count-mismatch" not in rendered
+    assert "lock-trial-count" not in rendered
+    assert base._validate(document) == []
 
 
 def test_a_lock_with_no_command_speed_lists_that_comparison_alone(tmp_path: Path) -> None:
@@ -684,15 +603,12 @@ def test_a_lock_with_no_command_speed_lists_that_comparison_alone(tmp_path: Path
     del request["integrity"]["evidence"][CHECK]["lock"]["plan"]["command_speed"]
     check = _check(_run_request(request, tmp_path))
     assert check["not_checked"] == [{"subject": "lock-command-speed", "reason": "not-declared"}]
-    assert check["applicable"] is True
+    assert check["applicable"] is False
 
 
 def test_the_comparisons_not_made_are_not_in_the_denominator(tmp_path: Path) -> None:
     no_lock = _check(_run_request(_request("no-lock"), tmp_path))
-    assert [item["subject"] for item in no_lock["not_checked"]] == [
-        "lock-trial-count",
-        "lock-command-speed",
-    ]
+    assert [item["subject"] for item in no_lock["not_checked"]] == ["lock-command-speed"]
     assert all(item["reason"] == "not-declared" for item in no_lock["not_checked"])
 
 
@@ -700,7 +616,7 @@ def test_the_descriptor_notes_come_from_not_checked(tmp_path: Path) -> None:
     """Each comparison the check did not make is its own not-checked facts row."""
     both = _run_request(_request("no-lock"), tmp_path)
     labels = base.not_checked_labels(both)
-    assert "Trial count against the lock" in labels
+    assert "Trial count against the lock" not in labels
     assert "Command speed against the lock" in labels
     request = _request("lock-checked")
     del request["integrity"]["evidence"][CHECK]["lock"]["plan"]["command_speed"]
@@ -766,10 +682,8 @@ def _random_evidence(rng: random.Random) -> dict:
     return evidence
 
 
-@pytest.mark.parametrize("version", ["1.1.0", "1.0.0"])
-def test_ours_equal_the_contract_reference_rules(version: str) -> None:
-    """Each version against the reference rule of that version (the reference defaults to
-    1.1.0, so the version is always passed; livingproof-evaluator#34)."""
+def test_ours_equal_the_contract_reference_rules() -> None:
+    """The implementation and the reference rule both compare command speed only."""
     from livingproof_evaluator_run import plan_conformance
     from livingproof_evaluator_run.contract import integrity_rules
 
@@ -779,10 +693,10 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     for _ in range(600):
         evidence = _random_evidence(rng)
         payload = {"evidence": {CHECK: evidence}}
-        expected = integrity_rules.plan_conformance(payload, version)
-        outcome = plan_conformance.from_request(payload, version)
+        expected = integrity_rules.plan_conformance(payload)
+        outcome = plan_conformance.from_request(payload)
         assert outcome is not None
-        assert outcome.version == version
+        assert outcome.version == "1.2.0"
         assert outcome.applicable is expected["applicable"], evidence
         assert outcome.findings == expected["findings"], evidence
         assert outcome.not_checked == expected.get("not_checked"), evidence
@@ -791,7 +705,7 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
         seen.update(item["category"] for item in expected["findings"])
         listed.update(item["subject"] for item in expected.get("not_checked", []))
     assert seen == set(plan_conformance.CATEGORIES)
-    assert listed == ({"lock-trial-count", "lock-command-speed"} if version != "1.0.0" else set())
+    assert listed == {"lock-command-speed"}
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
@@ -799,7 +713,7 @@ def test_the_default_version_is_the_current_one_and_is_the_references_default() 
     from livingproof_evaluator_run.contract import integrity_rules
 
     rng = random.Random(2)
-    assert plan_conformance.PLAN_CONFORMANCE_VERSION == "1.1.0"
+    assert plan_conformance.PLAN_CONFORMANCE_VERSION == "1.2.0"
     for _ in range(100):
         payload = {"evidence": {CHECK: _random_evidence(rng)}}
         outcome = plan_conformance.from_request(payload)

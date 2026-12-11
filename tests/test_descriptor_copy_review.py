@@ -16,7 +16,6 @@ from livingproof_evaluator_run import evaluate_evidence
 PINS_GOOD = base.FIXTURES.parent / "pins" / "good"
 TERMINATION_SENTENCE = "Every trial that ended on its own stopped for a reason the plan allows."
 PINS_SENTENCE = "verification lock"
-PLAN_SENTENCE = "agree on the trial count"
 REAL_MEDIA = base.FIXTURES.parent / "recording" / "real"
 
 
@@ -52,7 +51,7 @@ def test_a_real_lock_run_with_media_but_no_gap_limit_keeps_the_pass_sentences(
     copy = document["descriptor"]["success_copy"]
     assert len(copy) <= 400
     assert PINS_SENTENCE in copy
-    assert PLAN_SENTENCE in copy
+    assert "trial count" not in copy
     assert TERMINATION_SENTENCE in copy
     text = base.facts_text(document)
     assert "max_gap_seconds" in text and "no default" in text

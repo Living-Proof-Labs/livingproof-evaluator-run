@@ -41,8 +41,8 @@ def test_missing_trial_percentage_is_complete_over_planned(tmp_path):
     out = tmp_path / "result.json"
     evaluate_evidence(base.MISSING, out)
     document = json.loads(out.read_text(encoding="utf-8"))
-    assert document["integrity"]["run"]["percentage"] == 50
-    assert document["integrity"]["checks"][0]["percentage"] == 50
+    assert document["integrity"]["run"]["percentage"] == 0
+    assert document["integrity"]["checks"][0]["percentage"] == 0
 
 
 def test_cli_request_flags_the_absent_trial_and_conforms(tmp_path):
@@ -93,8 +93,7 @@ def test_request_with_no_planned_trials_is_not_completed(tmp_path):
 
 def test_evidence_with_zero_planned_trials_is_not_completed(tmp_path):
     manifest = json.loads(base.GOOD.read_text(encoding="utf-8"))
-    manifest["plan"]["trials"]["count"] = 0
-    manifest["trials"]["count"] = 0
+    manifest.pop("trial", None)
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
     out = tmp_path / "result.json"
