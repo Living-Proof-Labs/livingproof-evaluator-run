@@ -36,7 +36,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:4.0.3-development@sha256:0869d7bd5511dac1f543eaee141f2525b457563d39df6a1421f10be1a0f7ae53
+      image: ghcr.io/living-proof-labs/livingproof:5.0.0-development@sha256:8e3c0364a86c41cb8b2abfab9d52d76b48d3f8abc08bc10d973be5cbaceb73e8
       options: --user root
     defaults:
       run:
@@ -58,7 +58,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Build wheel, source archive and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@308f1e5f4990069a4646dcc663a07b7f84f59241 # v1.3.0
         with:
           out-dir: dist
           smoke-import: livingproof_evaluator_run
@@ -165,7 +165,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@2207a7f349b2596dfe401473646f885c77bd8765 # v4.1.2
+    uses: Living-Proof-Labs/verification-reports-action/.github/workflows/report.yml@581960fd5fc61380801d1101023d97040f4c7e92 # v6.3.8
     with:
       definitions: tests/consumer/*.toml
       # The robot under test is the pinned G1 (the peeled commit of livingproof-unitree-g1
@@ -247,7 +247,7 @@ jobs:
           path: artifacts/smoke-report
       - name: Place the thresholds the report cites under media
         run: python3 tools/reports_section.py place-thresholds artifacts/smoke-report
-      - uses: Living-Proof-Labs/verification-reports-action/site@2207a7f349b2596dfe401473646f885c77bd8765 # v4.1.2
+      - uses: Living-Proof-Labs/verification-reports-action/site@581960fd5fc61380801d1101023d97040f4c7e92 # v6.3.8
         with:
           runs-dir: artifacts/smoke-report
           output-dir: artifacts/reports-site/reports
@@ -258,7 +258,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@eb4f41d1b6e7eb2aff9db02deff67074a69342d4 # v4.8.7
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@f5ddac0d002bef86f94f83893fa8473b0c2eb775 # v5.0.0
     permissions:
       contents: read
       actions: read
@@ -332,7 +332,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:4.0.3-development@sha256:0869d7bd5511dac1f543eaee141f2525b457563d39df6a1421f10be1a0f7ae53
+      image: ghcr.io/living-proof-labs/livingproof:5.0.0-development@sha256:8e3c0364a86c41cb8b2abfab9d52d76b48d3f8abc08bc10d973be5cbaceb73e8
       options: --user root
     defaults:
       run:
@@ -369,7 +369,7 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=all)"
       - name: Build wheel, source archive and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@308f1e5f4990069a4646dcc663a07b7f84f59241 # v1.3.0
         with:
           out-dir: dist
           smoke-import: livingproof_evaluator_run
@@ -426,7 +426,7 @@ jobs:
           printf '%s  SHA256SUMS\n' "$CHECKSUM_DIGEST" | sha256sum --check --strict
           sha256sum --check --strict SHA256SUMS
       - name: Publish verified distributions and verify anonymous downloads
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@0c0132d30174ccdcb2af2eb07a71d713db85ff78 # v9.21.4
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@c798a6c8c397a65a224119fe715a37f6355d5d1b # v10.0.11
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           asset-policy: strict
@@ -459,7 +459,7 @@ jobs:
       group: run-integrity-pypi-queue-${{ github.sha }}
       cancel-in-progress: false
     steps:
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@edf00a0e76970a277b564730a04556ad52cff186 # v1.0.1
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@308f1e5f4990069a4646dcc663a07b7f84f59241 # v1.3.0
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           source-sha: ${{ github.sha }}

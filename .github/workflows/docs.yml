@@ -84,7 +84,7 @@ jobs:
           enable-cache: false
       - run: uv sync --locked
       - name: Stage shared docs theme
-        uses: Living-Proof-Labs/living-proof-labs.github.io@67d26fa686d69dc5b726962b364dcdfc776836ed # v1.1.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io@bbfcca6a52dc90ec06253f831a5a8f9e91bfba40 # v1.2.3
         with:
           destination: artifacts/docs-brand.css
       - run: uv run --no-sync python tools/docs.py
@@ -136,7 +136,7 @@ jobs:
       - name: Build the reports section
         id: reports
         if: ((github.event_name != 'workflow_dispatch' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) || github.event_name == 'workflow_dispatch')
-        uses: Living-Proof-Labs/verification-reports-action/site@2207a7f349b2596dfe401473646f885c77bd8765 # v4.1.2
+        uses: Living-Proof-Labs/verification-reports-action/site@581960fd5fc61380801d1101023d97040f4c7e92 # v6.3.8
         with:
           runs-dir: artifacts/smoke-report
           output-dir: artifacts/reports-site/reports
