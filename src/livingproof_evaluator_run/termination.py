@@ -307,7 +307,9 @@ def from_evidence(
                 outcome, "the trial file records no ending (open loop or mission failure)"
             )
         return _not_applicable(
-            outcome, "no trial has usable evidence to judge; completeness reports why"
+            outcome,
+            "no trial evidence was judged: completeness found none usable, "
+            "or the run's preconditions were unmet",
         )
     if note:
         outcome.notes.append(note)
