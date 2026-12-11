@@ -6,8 +6,9 @@
 The run folder is the one ``livingproof verifier run`` (verify-action) writes. The proof
 passes when:
 
-- run.json lists Run Integrity once, and its result artifacts are listed with a sha256
-  that matches the file in the run folder;
+- the run folder conforms to the run.json contract (``livingproof_results``: schema, every
+  sha256, safe paths, no symlinks), and run.json lists Run Integrity once with its result
+  artifacts listed as evaluator-result artifacts;
 - each result is a ``livingproof-evaluator-result/2.x`` envelope that validates against
   the installed livingproof-evaluator contract, its integrity payload against this
   package's schema, and each check against the schema its registry entry names;
@@ -24,14 +25,14 @@ environment (``uv run --no-sync``), which holds the contract schemas.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from jsonschema import Draft202012Validator
 from livingproof_evaluator_schema import SCHEMA_ROOT
+from livingproof_results.conformance import conformance_problems
 from referencing import Registry, Resource
 from referencing.exceptions import Unretrievable
 from referencing.jsonschema import DRAFT202012
@@ -94,18 +95,6 @@ def contract_errors(document: object) -> list[str]:
     return errors
 
 
-def _inside(root: Path, relative: object) -> Path:
-    if not isinstance(relative, str) or not relative:
-        raise ProofError("an artifact path is missing")
-    pure = PurePosixPath(relative)
-    if pure.is_absolute() or ".." in pure.parts:
-        raise ProofError(f"artifact path {relative!r} leaves the run folder")
-    path = root / pure
-    if path.is_symlink() or not path.is_file():
-        raise ProofError(f"artifact {relative!r} is not a file in the run folder")
-    return path
-
-
 def _statuses(document: dict) -> dict[str, str]:
     checks = document["integrity"].get("checks")
     if not isinstance(checks, list):
@@ -135,6 +124,9 @@ def prove(run_json: Path, version: str) -> dict:
     """The proof for one run folder, or ProofError."""
     run_json = Path(run_json)
     root = run_json.parent
+    problems = conformance_problems(root)
+    if problems:
+        raise ProofError(f"the run folder does not conform to the run.json contract: {problems[0]}")
     run = json.loads(run_json.read_text(encoding="utf-8"))
     expected = semver(version)
     entries = [e for e in run.get("evaluators") or [] if e.get("id") == EVALUATOR_ID]
@@ -156,11 +148,7 @@ def prove(run_json: Path, version: str) -> dict:
         artifact = listed.get(relative)
         if artifact is None:
             raise ProofError(f"result {relative!r} is not listed as an evaluator-result artifact")
-        path = _inside(root, relative)
-        data = path.read_bytes()
-        if hashlib.sha256(data).hexdigest() != artifact.get("sha256"):
-            raise ProofError(f"result {relative!r} does not match its recorded sha256")
-        document = json.loads(data)
+        document = json.loads((root / relative).read_text(encoding="utf-8"))
         if not isinstance(document, dict) or not RESULT_2X.fullmatch(str(document.get("format"))):
             raise ProofError(f"result {relative!r} is not a livingproof-evaluator-result/2.x")
         errors = contract_errors(document)
