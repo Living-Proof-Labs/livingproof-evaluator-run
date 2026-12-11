@@ -39,6 +39,11 @@ def package_version() -> str:
         raw = importlib.metadata.version("livingproof-evaluator-run")
     except importlib.metadata.PackageNotFoundError:
         raw = "0.1.dev0"
+    return semver(raw)
+
+
+def semver(raw: str) -> str:
+    """The SemVer ``evaluator.version`` written for the distribution version ``raw``."""
     if _SEMVER.fullmatch(raw):
         return raw
     match = _PEP440_DEV.fullmatch(raw)

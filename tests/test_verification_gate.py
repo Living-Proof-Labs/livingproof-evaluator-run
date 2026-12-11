@@ -16,8 +16,6 @@ GATE_NEEDS = [
     "package-candidate",
     "manual",
     "smoke",
-    "smoke-proof",
-    "reports-site",
 ]
 # Jobs that deliberately sit outside the gate: they run only after a merge to main.
 OUTSIDE_GATE = [

@@ -21,9 +21,9 @@ from livingproof_evaluator_run import evaluate, rows
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = base.EXAMPLES_ROOT
 writer = importlib.import_module("livingproof_evaluator_run.evaluate")
-spec = importlib.util.spec_from_file_location("consumer", ROOT / "tools/assert_consumer.py")
-consumer = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(consumer)
+spec = importlib.util.spec_from_file_location("smoke_proof", ROOT / "tools/smoke_proof.py")
+smoke_proof = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(smoke_proof)
 
 
 def _clean_result(tmp_path: Path) -> dict:
@@ -59,6 +59,7 @@ def test_rows_are_written_unchanged_and_in_order(
     assert document["descriptor"]["facts"] == seen["rows"]
 
 
-def test_the_smoke_proof_labels_are_the_labels_the_evaluator_writes() -> None:
-    assert set(consumer.CHECKS) == set(rows.CHECK_LABELS)
-    assert consumer.ROW_LABELS == rows.CHECK_LABELS
+def test_the_smoke_proof_requires_the_checks_the_evaluator_writes(tmp_path: Path) -> None:
+    assert set(smoke_proof.CHECKS) == set(rows.CHECK_LABELS)
+    ids = [check["id"] for check in _clean_result(tmp_path)["integrity"]["checks"]]
+    assert sorted(ids) == sorted(smoke_proof.CHECKS)

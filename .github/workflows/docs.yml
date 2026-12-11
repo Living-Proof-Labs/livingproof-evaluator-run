@@ -14,10 +14,6 @@ on:
       plan-attempt:
         type: string
         required: true
-      reset-history:
-        description: Reset only the reports index for an explicitly authorized current-main recovery.
-        type: boolean
-        default: false
     outputs:
       pages-commit:
         value: ${{ jobs.build.outputs.pages-commit }}
@@ -41,11 +37,8 @@ jobs:
   build:
     # Local adoption override: this initial docs scaffold uses locked Python
     # tooling; Docker/image/Task adoption is deferred (docs/verification.md).
-    # actions: read lets a Pages retry download the smoke report of the
-    # successful Verify push for this commit.
     permissions:
       contents: read
-      actions: read
     runs-on: ubuntu-24.04
     outputs:
       pages-commit: ${{ steps.package.outputs.commit }}
@@ -88,67 +81,6 @@ jobs:
         with:
           destination: artifacts/docs-brand.css
       - run: uv run --no-sync python tools/docs.py
-      # The reports section is added after the page checks and before the
-      # sealed Pages tar is packaged, so the published bytes include the report.
-      - name: Choose the Verify run that wrote the reports
-        id: report-run
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          EVENT_RUN: ''
-          RESET_HISTORY: ${{ inputs.reset-history }}
-          PUBLISH_VERSION: ${{ inputs.version }}
-          PUBLISH_COMMIT: ${{ inputs.source-commit }}
-        run: python3 tools/reports_section.py select-run
-      - name: Download the Run Integrity smoke report
-        if: (github.event_name != 'workflow_dispatch' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository))
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: run-integrity-smoke-report
-          path: artifacts/smoke-report
-      - name: Download the Run Integrity smoke report from the Verify push
-        if: github.event_name == 'workflow_dispatch' && !inputs.reset-history
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: run-integrity-smoke-report
-          path: artifacts/smoke-report
-          run-id: ${{ steps.report-run.outputs.id }}
-          github-token: ${{ github.token }}
-      - name: Load the released bounded ZIP reader for the explicit reset
-        if: github.event_name == 'workflow_dispatch' && inputs.reset-history
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          repository: Living-Proof-Labs/verification-reports-action
-          ref: dd2455e0f83b0374602f3825a2013570d0563c9c # v6.1.2
-          path: artifacts/reset-reports-action
-          persist-credentials: false
-      - name: Read and verify the original smoke ZIP before the reset
-        if: github.event_name == 'workflow_dispatch' && inputs.reset-history
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          RESET_ARTIFACT_ID: ${{ steps.report-run.outputs.artifact-id }}
-          RESET_ARTIFACT_DIGEST: ${{ steps.report-run.outputs.artifact-digest }}
-          PYTHONPATH: ${{ github.workspace }}/artifacts/reset-reports-action/src
-        run: python3 tools/reports_section.py fetch-reset-report artifacts/smoke-report
-      - name: Place the thresholds the report cites under media
-        if: ((github.event_name != 'workflow_dispatch' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) || github.event_name == 'workflow_dispatch')
-        run: python3 tools/reports_section.py place-thresholds artifacts/smoke-report
-      - name: Build the reports section
-        id: reports
-        if: ((github.event_name != 'workflow_dispatch' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) || github.event_name == 'workflow_dispatch')
-        uses: Living-Proof-Labs/verification-reports-action/site@2207a7f349b2596dfe401473646f885c77bd8765 # v4.1.2
-        with:
-          runs-dir: artifacts/smoke-report
-          output-dir: artifacts/reports-site/reports
-          evaluators: Living-Proof-Labs/livingproof-evaluator-run@${{ github.event.pull_request.head.sha || github.sha }}/livingproof-evaluator.json
-          site-url: https://docs.livingprooflabs.com/livingproof-evaluator-run/
-          upload-artifact: 'false'
-          reset-history: ${{ inputs.reset-history && 'true' || 'false' }}
-      - name: Add the reports section to the checked manual
-        if: ((github.event_name != 'workflow_dispatch' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) || github.event_name == 'workflow_dispatch')
-        env:
-          REPORTS_DIR: ${{ steps.reports.outputs.reports-dir }}
-        run: python3 tools/reports_section.py add-reports site
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: evaluator-documentation-review-${{ github.run_attempt }}
