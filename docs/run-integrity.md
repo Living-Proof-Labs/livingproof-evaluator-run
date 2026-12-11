@@ -8,29 +8,29 @@ Use that paragraph as the opening paragraph of the integrity evaluator repositor
 
 This note is the contract for that evaluator. It also records the shared envelope that lets a scenario evaluator and an integrity evaluator return results side by side. The repository holds the contract. An implementation, a report layout, and a new repository are outside this change. Art is designing the display.
 
-## Two evaluator kinds, one envelope
+## Two payloads, one envelope
 
-A request uses `livingproof-evaluator-request/1.0.0`. A result uses `livingproof-evaluator-result/1.0.0`. Both carry:
+A request uses `livingproof-evaluator-request/2.0.0`. A result uses `livingproof-evaluator-result/2.0.0`. Format 2 has no `evaluator.kind`; a document that carries one, or a 1.x format, is refused by livingproof-evaluator 4.x. Both carry:
 
-- evaluator id, version, and kind
+- evaluator id and version
 - execution, `deterministic` or `agentic`
 - display name, publisher, and an SVG icon
 - the inputs the evaluator reads, each as a role, a URI, and a sha256
 - timestamps: `requested_at` on a request, `started_at` and `completed_at` on a result
 
-`kind` selects the payload.
+The payload that is present (`scenario` or `integrity`) decides what the result contains.
 
 **Scenario.** The payload is one trial. The evaluator grades that trial's steps against its recording and returns a robot result for each step: `PASS`, `FAIL`, `INCONCLUSIVE`, or `NOT_EVALUATED`. `NOT_EVALUATED` is the not-evaluated result. Its reason is `unknown_step`, `unbound_observable` or `missing_threshold` (a limit the run manifest does not give; no default stands in). The scenario payload has step verdicts and has no test-system status. A step may also carry optional `details` with `observed`, `threshold`, `margin`, and `unit`: the measured value, the limit it was graded against, how far the observed value is from that limit, and their unit. The field is generic, not Scenario-specific. A step may omit it. Folding those verdicts into a grade stays deferred.
 
 **Integrity.** The payload is one run's manifest, verification lock, and trial evidence, plus the checks that were reported. It reports test-system status for the run and for each planned trial, together with findings. `success` is test-system success. `percentage` is a share from 0 to 100. The run percentage is the minimum percentage among the applicable checks in that result. When every reported check is not applicable, the run is `INCONCLUSIVE` with no percentage (result format 1.2.0; see below). A result whose checks succeeded has test-system status `COMPLETED`. A result with a failed check has test-system status `ERROR` and conclusion `INCONCLUSIVE`.
 
-**A run where no check is applicable (result format 1.2.0).** Nothing was judged, so the run is not a pass. From `livingproof-evaluator-result/1.2.0` the run has `test_system_status` `INCONCLUSIVE`, `conclusion` `INCONCLUSIVE`, `success` false, and no `percentage`. Trials are reported as before. `examples/integrity/all-not-applicable/` is this case: a run with unmet preconditions, where `completeness` and `plan-conformance` are both not applicable. The schema requires this reading at 1.2.0 whenever every check is not applicable, and refuses the `INCONCLUSIVE` status at 1.0.0 and 1.1.0. The reference rule is `run_summary` in `tests/integrity_rules.py`. If at least one check is applicable the run reads as before, `COMPLETED` or `ERROR`, with the minimum percentage among the applicable checks.
+**A run where no check is applicable (result format 2.x).** Nothing was judged, so the run is not a pass. In `livingproof-evaluator-result/2.x` the run has `test_system_status` `INCONCLUSIVE`, `conclusion` `INCONCLUSIVE`, `success` false, and no `percentage`. Trials are reported as before. `examples/integrity/all-not-applicable/` is this case: a run with unmet preconditions, where `completeness` and `plan-conformance` are both not applicable. The schema requires this reading whenever every check is not applicable. The reference rule is `run_summary` in `tests/integrity_rules.py`. If at least one check is applicable the run reads as before, `COMPLETED` or `ERROR`, with the minimum percentage among the applicable checks.
 
-**Migration (result format 1.2.0, a minor version).** The change is additive for documents that exist. Results at 1.0.0 and 1.1.0 keep the old reading (`COMPLETED`, 100 when nothing is applicable) and stay valid, and `examples/integrity/completeness-preconditions-unmet/` is kept as published. A producer moves by setting `format` to `livingproof-evaluator-result/1.2.0` and writing the new run object when no check is applicable. A consumer that needs a run `percentage` must handle its absence, and one that matches `test_system_status` against `COMPLETED` or `ERROR` must handle `INCONCLUSIVE`. A 1.0 consumer that validates the old `run` shape will refuse such a result, so consumers update before producers move to 1.2.0. A 1.x minor version may add run statuses, and a consumer must treat any run status it does not recognise as not graded.
+**Migration to result format 2.0.0 (a new major, `feat!`).** A producer sets `format` to `livingproof-evaluator-result/2.0.0` and removes `evaluator.kind`; a request moves the same way, to `livingproof-evaluator-request/2.0.0`. The implementation descriptor `livingproof-evaluator.json` is `livingproof-evaluator-implementation/2` with no `kind`, and its `result` is `livingproof-evaluator-result/2.0.0`. A consumer that reads `evaluator.kind` must stop, and one that accepts only major 1 must accept major 2. Results at 1.x are no longer written. A consumer that needs a run `percentage` must handle its absence, and one that matches `test_system_status` against `COMPLETED` or `ERROR` must handle `INCONCLUSIVE`.
 
 The integrity schemas reject `verdict`, `grade`, `pass`, and `fail`. Finding categories are lowercase slugs, so a robot verdict token has no field to occupy. An integrity result also rejects the scenario payload, and a scenario result rejects the integrity payload.
 
-`kind` is `scenario` or `integrity` because those are the two payloads. `execution` keeps the separate distinction between a fixed procedure and an agentic one. A new integrity check leaves the envelope unchanged. A further evaluator kind would be a new envelope version.
+The payloads are `scenario` and `integrity`. `execution` keeps the separate distinction between a fixed procedure and an agentic one. A new integrity check leaves the envelope unchanged.
 
 ## Checks
 
@@ -167,7 +167,7 @@ Validating an integrity result is two steps, and both are part of the contract. 
 
 `tools/validate_contract.py` accepts a check's current version and each of its registry `previous_versions`.
 
-A consumer of major version 1 accepts any format `livingproof-evaluator-result/1.<minor>` or the matching request format. It ignores unknown fields and an unknown `kind`. Result `1.1.0` adds an optional `descriptor` on the result. The object, the SVG subset, and the way it sits beside `display_name` and `kind` are in [docs/evaluator-descriptor.md](https://github.com/Living-Proof-Labs/livingproof-evaluator/blob/v1.17.24/docs/evaluator-descriptor.md). A 1.0 reader drops that object. The descriptor may carry an optional `facts` array, one row per check, not-checked item or setting, with a `state`, a `label` and a `detail`; see [Facts](https://github.com/Living-Proof-Labs/livingproof-evaluator/blob/v1.17.24/docs/evaluator-descriptor.md#facts). Result `1.3.0` adds the `advisory` kind and payload; see [docs/advisory.md](https://github.com/Living-Proof-Labs/livingproof-evaluator/blob/v1.17.24/docs/advisory.md). Result `livingproof-evaluator-result/1.4.0` adds an optional per-step `details` object with `observed`, `threshold`, `margin`, and `unit`. The field is generic: any evaluator kind that reports per-step results can use it. Documents that already validated as 1.0.0, 1.1.0, 1.2.0, or 1.3.0 still validate. A 1.0 reader that projects known fields ignores `details`. A 1.0 reader skips that kind instead of failing the document. The strict schema still rejects an unknown kind, which is how a producer stays closed. The consumer rule is what keeps the minor bump compatible.
+A consumer of major version 2 accepts any format `livingproof-evaluator-result/2.<minor>` or the matching request format, and ignores unknown fields. The generic envelope, the descriptor and its facts are defined by [livingproof-evaluator](https://github.com/Living-Proof-Labs/livingproof-evaluator). A 2.x minor version may add run statuses, and a consumer must treat any run status it does not recognise as not graded.
 
 `execution` uses `agentic`. capability-verifier names the same assessor type `agent`. This contract does not accept `agent` in `execution`.
 
@@ -238,7 +238,7 @@ Integrity fixtures, example data unless noted:
 - `examples/integrity/pins-none-checked/` is example data for `pins` 1.1.0 with no pin recorded by the manifest. The check is not applicable and lists all five subjects.
 - `examples/integrity/completeness-recording-listed-missing/` is example data for `completeness` 1.1.0 with one of three listed recordings missing. `completeness` reports it, `recording` lists it in `not_checked`, and the run is ERROR.
 - `examples/integrity/completeness-preconditions-unmet/` is example data for `completeness` 1.1.0. A run with unmet preconditions has `completeness` and `plan-conformance` both not applicable. The run reads COMPLETED and 100 (result format 1.0.0).
-- `examples/integrity/all-not-applicable/` is the same run at result format 1.2.0: no check is applicable, so the run is `INCONCLUSIVE` with no percentage.
+- `examples/integrity/all-not-applicable/` is the same run in result format 2.x: no check is applicable, so the run is `INCONCLUSIVE` with no percentage.
 - `examples/integrity/same-input-agreement/recording-mismatch/` is example data for different recordings with the robot declared deterministic.
 - `examples/integrity/same-input-agreement/grader-disagreement/` is example data for identical recordings and different outcomes.
 - `examples/integrity/same-input-agreement/robot-variation/` is example data for different recordings with `robot_determinism` set to `non-deterministic`. The percentage stays 100.

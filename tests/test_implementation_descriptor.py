@@ -113,7 +113,7 @@ def _assert_result(proc: subprocess.CompletedProcess[str], result: Path) -> None
     document = json.loads(result.read_text(encoding="utf-8"))
     assert document["format"] == descriptor["result"]
     assert document["evaluator"]["id"] == descriptor["id"]
-    assert document["evaluator"]["kind"] == descriptor["kind"]
+    assert "kind" not in document["evaluator"]
 
 
 def _allowed_minors(requires: str) -> list[str]:
@@ -140,7 +140,7 @@ def test_offline_validation() -> None:
     descriptor = _descriptor()
     assert _errors(schema, registry, descriptor) == []
 
-    other_major = {**descriptor, "result": "livingproof-evaluator-result/2.0.0"}
+    other_major = {**descriptor, "result": "livingproof-evaluator-result/1.2.0"}
     assert _errors(schema, registry, other_major)
     extra = {**descriptor, "note": "not in the schema"}
     assert _errors(schema, registry, extra)
@@ -149,7 +149,7 @@ def test_offline_validation() -> None:
 def test_descriptor_matches_the_code() -> None:
     descriptor = _descriptor()
     assert descriptor["id"] == identity.EVALUATOR_ID
-    assert descriptor["kind"] == identity.KIND
+    assert "kind" not in descriptor
     assert descriptor["result"] == identity.RESULT_FORMAT
 
     name = descriptor["package"]["name"]

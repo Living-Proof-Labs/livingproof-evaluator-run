@@ -71,7 +71,7 @@ def test_the_real_descriptor_validates_against_the_installed_schema() -> None:
     descriptor = json.loads((ROOT / "livingproof-evaluator.json").read_text(encoding="utf-8"))
     assert _errors("implementation.schema.json", descriptor) == []
     assert _errors("implementation.schema.json", {**descriptor, "note": "not in the schema"})
-    other_major = {**descriptor, "result": "livingproof-evaluator-result/2.0.0"}
+    other_major = {**descriptor, "result": "livingproof-evaluator-result/1.2.0"}
     assert _errors("implementation.schema.json", other_major)
 
 

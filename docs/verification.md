@@ -18,37 +18,27 @@ commit and whether the checkout had uncommitted changes.
 
 Pull requests use the same builder to verify a read-only version plan and retain
 `evaluator-documentation-review-<attempt>` for 14 days. They cannot tag,
-release or deploy. On `main`, verification (tests, the Run Integrity smoke and
-the reports section) gates the release, and the release tags `main` first. Only
+release or deploy. On `main`, verification (tests and the Run Integrity smoke)
+gates the release, and the release tags `main` first. Only
 when that push published `v<version>` at the exact commit does the workflow
 build and verify the Pages tar from the release's version and commit. It then
 checks the stable release and current `main` inside the deployment lock and
 deploys that tar. A main run with no release due does not build or deploy.
 
-After a successful Verify on `main` that cuts a release, that same manual
-includes the Run Integrity-only smoke report at
-<https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/>,
-from the `run-integrity-smoke-report` artifact of the Verify run for the exact
-commit being deployed. The CI artifact is temporary and needs a GitHub
-sign-in; the manual page is the public copy. A Pages retry looks up that
-commit's successful Verify push to `main`.
-
+The Run Integrity smoke records one verify-action run of the pinned Unitree G1
+(v4.0.3) in MuJoCo with livingproof-verifier 11.9.0 and this commit's candidate
+Run Integrity wheel, and uploads the run folder as
+`run-integrity-smoke-results-<run>-<attempt>` (14 days). `tools/smoke_proof.py`
+then requires Run Integrity at the candidate's version, a
+`livingproof-evaluator-result/2.x` result that matches the contract, and a
+status for each of the five checks. A check that grades FAIL, or is not
+applicable, is a status; a missing check or a check with no status fails it.
 
 To retry a Pages delivery after publication, use **Verify → Run workflow** on
 `main` with the existing stable tag (`vX.Y.Z`) that points to current `main`.
 This read-only release check rebuilds and verifies the same versioned manual
 without invoking the release writer. This does not redeploy older commits or
 unpublished tags.
-
-If the old Pages artifact expired and the reports index should intentionally
-start fresh, `reset_history` defaults to false. Opt in only for the latest
-immutable release at current `main`, and set `reset_from` to the prior live
-manual's run ID, attempt, and full source commit, separated by colons. The
-retry uses the release's original successful smoke and verification gates
-even though its downstream manual alone failed. Under the existing Pages lock,
-deploy checks that the exact prior manual is still live. The same reset cannot
-apply to the new manual. Reset replaces the public reports index, not GitHub
-releases or existing artifacts. Ordinary deploys still restore history.
 
 ## Publication prerequisites
 

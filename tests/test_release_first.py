@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "verify.yml"
-VERIFICATION = {"verify", "smoke-proof", "reports-site"}
+VERIFICATION = {"verify", "smoke"}
 DRAFTED_AT_THIS_COMMIT = (
     "needs.release.result == 'success'",
     "needs.release.outputs.draft-created == 'true'",
@@ -162,8 +162,6 @@ def test_packaging_dependents_do_not_inherit_the_intentional_forecast_skip():
     for name in (
         "verify",
         "smoke",
-        "smoke-proof",
-        "reports-site",
         "release",
         "package-release",
         "publish-release",

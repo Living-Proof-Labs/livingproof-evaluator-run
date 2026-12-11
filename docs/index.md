@@ -18,23 +18,12 @@ python -m livingproof_evaluator_run evidence/manifest.json --media media --out r
 `--media` is the media job's artifact (`media.json` and `mcap/`) and is optional. See
 `recording` below.
 
-## Latest reports
+## Smoke
 
-After a successful Verify on `main`, the released manual publishes the Run
-Integrity-only
-[Verification Reports Action](https://github.com/Living-Proof-Labs/verification-reports-action)
-smoke for that commit. Open the
-[latest reports](https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/).
-That page is the rendered report on this manual, not a temporary CI artifact.
-
-The smoke grades the pinned Unitree G1 walk-hallway trial with this evaluator.
-A robot FAIL on that trial is the robot's result, not a failure of this
-evaluator.
-
-Each pull request's smoke proof also requires the Run Integrity rows: the result must
-carry `descriptor.facts` with a Passed row for each of the five checks, and the
-released report's Run Integrity card must show each of them as a Passed `li.eval-check`
-row. A label found only elsewhere on the page, such as the raw JSON viewer, does not count.
+Each pull request's Run Integrity smoke runs the pinned Unitree G1 walk-hallway trial
+through verify-action with this commit's evaluator, and requires a contract-valid result with
+a status for each of the five checks. A robot FAIL on that trial, or a check that grades FAIL,
+is a result, not a failure of the smoke.
 
 ## Checks
 

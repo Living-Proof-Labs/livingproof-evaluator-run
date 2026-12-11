@@ -1,9 +1,8 @@
 {
-  "format": "livingproof-evaluator-request/1.0.0",
+  "format": "livingproof-evaluator-request/2.0.0",
   "evaluator": {
     "id": "livingproof-run-integrity",
     "version": "1.0.0",
-    "kind": "integrity",
     "execution": "deterministic",
     "display_name": "Run Integrity",
     "publisher": "Living Proof Labs",
