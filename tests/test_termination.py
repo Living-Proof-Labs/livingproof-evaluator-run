@@ -65,9 +65,13 @@ def _manifest(folder: Path, change) -> None:
 
 
 def _set_end(folder: Path, index: int, end: object, *, outcome: object = "same") -> None:
-    """Write ``end`` into trial ``index`` and keep its digest (and outcome) in the manifest, so
-    completeness stays clean and only this check can object."""
-    path = folder / "trials" / f"trial-{index:02d}.json"
+    """Write ``end`` into the named trial and keep its digest and outcome in the manifest.
+
+    ``index`` is unused. A manifest records one trial, so every doctored ending edits that trial.
+    """
+    del index
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    path = folder / manifest["trial"]["path"]
     document = json.loads(path.read_text(encoding="utf-8"))
     if end is None:
         document.pop("end", None)
@@ -76,14 +80,13 @@ def _set_end(folder: Path, index: int, end: object, *, outcome: object = "same")
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
     def change(doc: dict) -> None:
-        row = doc["trials"]["results"][index - 1]
-        row["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        doc["trial"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
         if outcome == "same":
-            row["outcome"] = end
+            doc["trial"]["outcome"] = end
         elif outcome is None:
-            row.pop("outcome", None)
+            doc["trial"].pop("outcome", None)
         else:
-            row["outcome"] = outcome
+            doc["trial"]["outcome"] = outcome
 
     _manifest(folder, change)
 
@@ -234,12 +237,12 @@ def test_a_broken_simulation_is_a_finding_under_the_default(tmp_path: Path) -> N
     assert [(i["category"], i["trial_id"], i["summary"]) for i in check["findings"]] == [
         (
             "disallowed-stop-reason",
-            "trial-02",
+            "hallway",
             "The stop reason simulation-broken is never allowed.",
         )
     ]
     assert check["success"] is False
-    assert check["percentage"] == pytest.approx(100 * 2 / 3)
+    assert check["percentage"] == 0
     _conforming_error(document)
 
 
@@ -254,7 +257,7 @@ def _declare(reasons: object, where: str = "plan"):
     def change(folder: Path) -> None:
         def edit(doc: dict) -> None:
             if where == "plan":
-                doc["plan"]["allowed_stop_reasons"] = reasons
+                doc.setdefault("plan", {})["allowed_stop_reasons"] = reasons
             else:
                 doc.setdefault("lock", {}).setdefault("content", {}).setdefault("plan", {})[
                     "allowed_stop_reasons"
@@ -278,7 +281,7 @@ def test_a_plan_cannot_allow_simulation_broken(tmp_path: Path) -> None:
     assert [(i["category"], i["trial_id"], i["summary"]) for i in check["findings"]] == [
         (
             "disallowed-stop-reason",
-            "trial-02",
+            "hallway",
             "The stop reason simulation-broken is never allowed.",
         )
     ]
@@ -288,7 +291,7 @@ def test_a_plan_cannot_allow_simulation_broken(tmp_path: Path) -> None:
 
 def test_a_plan_that_lists_only_simulation_broken_allows_nothing(tmp_path: Path) -> None:
     _, check = _doctored(tmp_path, _declare(["simulation-broken"]))
-    assert [i["category"] for i in check["findings"]] == ["disallowed-stop-reason"] * 3
+    assert [i["category"] for i in check["findings"]] == ["disallowed-stop-reason"]
     assert check["percentage"] == 0
 
 
@@ -296,22 +299,23 @@ def test_a_plan_list_replaces_the_default(tmp_path: Path) -> None:
     """The plan allows only mission-done, so a clean left_hallway is no longer allowed."""
 
     def change(folder: Path) -> None:
+        _set_end(folder, 1, "left_hallway")
         _declare(["mission-done"])(folder)
 
     _, check = _doctored(tmp_path, change)
     assert [(i["trial_id"], i["category"]) for i in check["findings"]] == [
-        ("trial-02", "disallowed-stop-reason"),
-        ("trial-03", "disallowed-stop-reason"),
+        ("hallway", "disallowed-stop-reason"),
     ]
-    assert check["percentage"] == pytest.approx(100 / 3)
+    assert check["percentage"] == 0
 
 
 def test_the_lock_plan_is_the_fallback_and_the_manifest_plan_wins(tmp_path: Path) -> None:
     def from_lock(folder: Path) -> None:
+        _set_end(folder, 1, "left_hallway")
         _declare(["mission-done"], "lock")(folder)
 
     _, check = _doctored(tmp_path / "lock", from_lock)
-    assert [i["trial_id"] for i in check["findings"]] == ["trial-02", "trial-03"]
+    assert [i["trial_id"] for i in check["findings"]] == ["hallway"]
 
     def both(folder: Path) -> None:
         from_lock(folder)
@@ -354,7 +358,7 @@ def test_an_end_outside_the_vocabulary_is_unknown(tmp_path: Path) -> None:
     assert [(i["category"], i["trial_id"], i["summary"]) for i in check["findings"]] == [
         (
             "unknown-stop-reason",
-            "trial-03",
+            "hallway",
             "The stop reason exploded is not in the stop reason vocabulary.",
         )
     ]
@@ -364,7 +368,7 @@ def test_an_end_outside_the_vocabulary_is_unknown(tmp_path: Path) -> None:
 def test_a_missing_end_is_a_missing_stop_reason(tmp_path: Path) -> None:
     document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, None, outcome=None))
     assert [(i["category"], i["trial_id"], i["summary"]) for i in check["findings"]] == [
-        ("missing-stop-reason", "trial-01", "The trial records no stop reason.")
+        ("missing-stop-reason", "hallway", "The trial records no stop reason.")
     ]
     _conforming_error(document)
 
@@ -376,7 +380,7 @@ def test_a_manifest_outcome_that_differs_is_a_mismatch(tmp_path: Path) -> None:
     assert [(i["category"], i["trial_id"], i["summary"]) for i in check["findings"]] == [
         (
             "stop-reason-mismatch",
-            "trial-01",
+            "hallway",
             "The trial records mission-done and the manifest records time-limit.",
         )
     ]
@@ -396,7 +400,7 @@ def test_a_missing_end_with_an_outcome_is_only_missing(tmp_path: Path) -> None:
 def test_one_trial_can_be_unknown_and_mismatched_and_counts_once(tmp_path: Path) -> None:
     _, check = _doctored(tmp_path, lambda f: _set_end(f, 1, "weird", outcome="crossed_exit"))
     assert _categories(check) == ["unknown-stop-reason", "stop-reason-mismatch"]
-    assert check["percentage"] == pytest.approx(100 * 2 / 3)
+    assert check["percentage"] == 0
 
 
 @pytest.mark.parametrize("bad", [5, True, 1.5, ["crossed_exit"], {"a": 1}, ""])
@@ -412,11 +416,12 @@ def test_a_trial_file_that_is_not_an_observation_has_no_stop_reason(
     content: str, tmp_path: Path
 ) -> None:
     def change(folder: Path) -> None:
-        path = folder / "trials" / "trial-01.json"
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        path = folder / manifest["trial"]["path"]
         path.write_text(content, encoding="utf-8")
 
         def edit(doc: dict) -> None:
-            doc["trials"]["results"][0]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            doc["trial"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
 
         _manifest(folder, edit)
 
@@ -428,34 +433,25 @@ def test_a_trial_file_that_is_not_an_observation_has_no_stop_reason(
 def test_findings_name_the_trial_and_never_a_verdict(tmp_path: Path) -> None:
     def change(folder: Path) -> None:
         _set_end(folder, 1, "non_finite_state")
-        _set_end(folder, 2, "exploded")
-        _set_end(folder, 3, None, outcome=None)
 
     document, check = _doctored(tmp_path, change)
-    assert _categories(check) == [
-        "disallowed-stop-reason",
-        "unknown-stop-reason",
-        "missing-stop-reason",
-    ]
+    assert _categories(check) == ["disallowed-stop-reason"]
     assert check["percentage"] == 0
     for item in check["findings"]:
         assert set(item) == {"category", "classification", "summary", "trial_id"}
         assert item["classification"] == "test_system"
+        assert item["trial_id"] == "hallway"
     shown = document["descriptor"]["findings"]
-    assert [item["trial"] for item in shown if "trial" in item][:3] == [
-        "trial-01",
-        "trial-02",
-        "trial-03",
-    ]
+    assert [item["trial"] for item in shown if "trial" in item] == ["hallway"]
     _conforming_error(document)
 
 
 def test_findings_leave_the_trial_statuses_to_completeness(tmp_path: Path) -> None:
     """As the contract's termination findings example: its trials stay COMPLETED."""
     document, _ = _doctored(tmp_path, lambda f: _set_end(f, 2, "non_finite_state"))
-    assert [t["test_system_status"] for t in document["integrity"]["trials"]] == ["COMPLETED"] * 3
+    assert [t["test_system_status"] for t in document["integrity"]["trials"]] == ["COMPLETED"]
     assert document["integrity"]["run"]["test_system_status"] == "ERROR"
-    assert document["integrity"]["run"]["percentage"] == pytest.approx(100 * 2 / 3)
+    assert document["integrity"]["run"]["percentage"] == 0
 
 
 # Completeness keeps a trial it already reports. This check judges only trials it can read.
@@ -463,17 +459,19 @@ def test_findings_leave_the_trial_statuses_to_completeness(tmp_path: Path) -> No
 
 def test_a_missing_trial_file_stays_a_completeness_finding(tmp_path: Path) -> None:
     def change(folder: Path) -> None:
-        (folder / "trials" / "trial-02.json").unlink()
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        (folder / manifest["trial"]["path"]).unlink()
 
     document, check = _doctored(tmp_path, change)
+    assert check["applicable"] is False
     assert check["findings"] == []
-    assert check["percentage"] == 100
     assert [c["id"] for c in _checks(document) if c["findings"]] == ["completeness"]
 
 
 def test_a_hash_mismatch_stays_a_completeness_finding(tmp_path: Path) -> None:
     def change(folder: Path) -> None:
-        (folder / "trials" / "trial-02.json").write_text('{"end": "exploded"}\n')
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        (folder / manifest["trial"]["path"]).write_text('{"end": "exploded"}\n')
 
     document, check = _doctored(tmp_path, change)
     assert check["findings"] == []
@@ -482,22 +480,21 @@ def test_a_hash_mismatch_stays_a_completeness_finding(tmp_path: Path) -> None:
 
 def test_a_trial_never_has_findings_from_both_checks(tmp_path: Path) -> None:
     def change(folder: Path) -> None:
-        (folder / "trials" / "trial-01.json").unlink()
-        _set_end(folder, 2, "non_finite_state")
-        (folder / "trials" / "trial-03.json").write_text("{}\n")
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        (folder / manifest["trial"]["path"]).unlink()
 
     document, check = _doctored(tmp_path, change)
     mine = {i["trial_id"] for i in check["findings"]}
     theirs = {i["trial_id"] for i in _check(document, "completeness")["findings"]}
-    assert mine == {"trial-02"}
-    assert theirs == {"trial-01", "trial-03"}
+    assert mine == set()
+    assert theirs == {"hallway"}
     assert mine.isdisjoint(theirs)
 
 
 def test_no_readable_trial_means_not_applicable(tmp_path: Path) -> None:
     def change(folder: Path) -> None:
-        for index in (1, 2, 3):
-            (folder / "trials" / f"trial-{index:02d}.json").unlink()
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        (folder / manifest["trial"]["path"]).unlink()
 
     document, check = _doctored(tmp_path, change)
     assert check == {
@@ -514,12 +511,13 @@ def test_no_readable_trial_means_not_applicable(tmp_path: Path) -> None:
 
 def test_a_run_with_nothing_judged_does_not_lower_the_run_percentage(tmp_path: Path) -> None:
     def change(folder: Path) -> None:
-        for index in (2, 3):
-            (folder / "trials" / f"trial-{index:02d}.json").unlink()
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        (folder / manifest["trial"]["path"]).unlink()
 
     document, check = _doctored(tmp_path, change)
-    assert check["percentage"] == 100
-    assert document["integrity"]["run"]["percentage"] == pytest.approx(100 / 3)
+    assert check["applicable"] is False
+    assert "percentage" not in check
+    assert document["integrity"]["run"]["percentage"] == 0
 
 
 def test_the_evidence_path_has_no_referrals(tmp_path: Path) -> None:

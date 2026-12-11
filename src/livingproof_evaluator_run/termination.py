@@ -255,31 +255,28 @@ def _not_applicable(outcome: Outcome, reason: str) -> Outcome:
 def from_evidence(
     manifest: dict,
     manifest_path: Path,
-    planned: int,
-    results: dict[int, dict],
-    complete: set[int],
+    trial: dict | None,
+    observed: bool,
     version: str = TERMINATION_VERSION,
 ) -> Outcome:
-    """Check a ``livingproof-hallway-evidence/2.0.0`` manifest and its trial files.
+    """Check a manifest's one named trial file.
 
-    ``results`` are the manifest's result rows by index and ``complete`` the indexes
-    ``completeness`` found complete; only those are judged.
+    ``trial`` is the manifest's ``trial`` object (name, path, sha256, outcome). ``observed``
+    is true when completeness found the file and its digest matched. Only then is the trial
+    judged. The manifest's copy of the stop reason is ``trial.outcome``.
     """
     allowed, note = allowed_stop_reasons(
         _dig(manifest, "plan", "allowed_stop_reasons"),
         _dig(manifest, "lock", "content", "plan", "allowed_stop_reasons"),
     )
     trials: list[Trial] = []
-    for index in range(1, planned + 1):
-        row = results.get(index)
-        if index not in complete or row is None:
-            continue
-        observation = _read(manifest_path.parent / str(row.get("path")))
+    if trial is not None and observed and isinstance(trial.get("path"), str):
+        observation = _read(manifest_path.parent / trial["path"])
         trials.append(
             Trial(
-                id=f"trial-{index:02d}",
+                id=trial["name"],
                 stop_reason=_runner_word(observation.get("end")),
-                manifest_stop_reason=_runner_word(row.get("outcome")),
+                manifest_stop_reason=_runner_word(trial.get("outcome")),
             )
         )
     outcome = judge(allowed, trials, version)

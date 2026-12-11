@@ -176,6 +176,7 @@ def test_cli_result_with_media(tmp_path: Path) -> None:
 
 
 def test_cli_refuses_zero_trials(tmp_path: Path) -> None:
+    """A manifest that does not name a trial is an ERROR result, not trial-01."""
     manifest = tmp_path / "manifest.json"
     manifest.write_text(
         json.dumps({"plan": {"trials": {"count": 0}}}),
@@ -183,9 +184,10 @@ def test_cli_refuses_zero_trials(tmp_path: Path) -> None:
     )
     result = tmp_path / "result.json"
     proc = _run(manifest, result, None)
-    meaning = _descriptor()["exit_codes"].get(str(proc.returncode))
-    assert meaning == "refused", (proc.returncode, meaning, proc.stderr)
-    assert not result.exists()
+    assert proc.returncode == 0, proc.stderr
+    document = json.loads(result.read_text(encoding="utf-8"))
+    assert document["integrity"]["run"]["test_system_status"] == "ERROR"
+    assert "trial-01" not in result.read_text(encoding="utf-8")
 
 
 def test_readme_names_the_descriptor_line() -> None:

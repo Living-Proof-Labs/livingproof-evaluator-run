@@ -13,7 +13,8 @@ import pytest
 import recordings as rec
 from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run import recording
-from livingproof_evaluator_run.evaluate import _planned_count, _results_by_index, evaluate_evidence
+from livingproof_evaluator_run.evaluate import evaluate_evidence
+from livingproof_evaluator_run.trial import named_trial
 from test_recording import _check, _categories, _evidence, _media, _run
 
 PREFIX = "livingproof-hallway-media/"
@@ -31,9 +32,9 @@ def _with_format(tmp_path, fmt, **kwargs):
 def test_an_unknown_minor_version_fails_and_names_it(version, tmp_path):
     check, _ = _with_format(tmp_path, PREFIX + version)
     assert check["applicable"] is True and check["success"] is False
-    assert _categories(check) == ["media-file-mismatch"] * 3
+    assert _categories(check) == ["media-file-mismatch"]
     assert all(version in f["summary"] for f in check["findings"])
-    assert {f["trial_id"] for f in check["findings"]} == {"trial-01", "trial-02", "trial-03"}
+    assert {f["trial_id"] for f in check["findings"]} == {"hallway", "hallway", "hallway"}
     assert check["percentage"] == 0
 
 
@@ -79,7 +80,7 @@ BROKEN = ["not json", "", "[]", "7", '{"format": 1}', '{"format": null}', '{"tri
 def test_a_broken_media_json_fails_with_a_declared_gap_limit(content, tmp_path):
     check, document = _broken(tmp_path, content)
     assert check["applicable"] is True and check["success"] is False
-    assert _categories(check) == ["media-file-mismatch"] * 3
+    assert _categories(check) == ["media-file-mismatch"]
     assert "limits" in check and check["percentage"] == 0
     assert document["integrity"]["run"]["success"] is False
 
@@ -188,7 +189,7 @@ def test_a_known_version_with_no_trials_list_fails_with_a_declared_gap_limit(
     document = _run(folder, tmp_path, media)
     check = _check(document)
     assert check["applicable"] is True and check["success"] is False
-    assert _categories(check) == ["media-file-mismatch"] * 3
+    assert _categories(check) == ["media-file-mismatch"]
     assert "trials" in check["findings"][0]["summary"]
     assert document["integrity"]["run"]["success"] is False
 
@@ -210,7 +211,7 @@ def test_an_empty_trials_list_is_refused_like_a_missing_one(version, tmp_path):
     folder, media = _without_trials(tmp_path, version, [])
     check = _check(_run(folder, tmp_path, media))
     assert check["applicable"] is True and check["success"] is False
-    assert _categories(check) == ["media-file-mismatch"] * 3
+    assert _categories(check) == ["media-file-mismatch"]
     assert "trials" in check["findings"][0]["summary"]
 
 
@@ -231,8 +232,7 @@ def test_recording_1_0_0_does_not_turn_a_broken_media_json_into_findings(fmt, tm
     media = _media(tmp_path, folder)
     rec.edit_media(media, lambda d: d.update(format=fmt))
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    results = _results_by_index(manifest)
-    outcome = recording.from_evidence(manifest, media, _planned_count(manifest), results, "1.0.0")
+    outcome = recording.from_evidence(manifest, media, named_trial(manifest), "1.0.0")
     assert outcome.applicable is False and outcome.findings == []
     assert outcome.version == "1.0.0" and outcome.not_checked is None
 
@@ -248,9 +248,7 @@ def _broken_1_0_0(tmp_path, change):
     change(media)
     document = _run(folder, tmp_path, None)  # a passing run: only the recording check is swapped
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    outcome = recording.from_evidence(
-        manifest, media, _planned_count(manifest), _results_by_index(manifest), "1.0.0"
-    )
+    outcome = recording.from_evidence(manifest, media, named_trial(manifest), "1.0.0")
     check = _recording(outcome).check
     document["integrity"]["checks"] = [
         check if c["id"] == check["id"] else c for c in document["integrity"]["checks"]
@@ -284,18 +282,14 @@ def test_the_1_0_0_guard_is_only_for_1_0_0_later_selectable_rules_still_refuse(v
     media = _media(tmp_path, folder)
     rec.edit_media(media, lambda d: d.update(format=PREFIX + "3.0.0"))
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    outcome = recording.from_evidence(
-        manifest, media, _planned_count(manifest), _results_by_index(manifest), version
-    )
+    outcome = recording.from_evidence(manifest, media, named_trial(manifest), version)
     assert outcome.applicable is True and outcome.version == version
-    assert [f["category"] for f in outcome.findings] == ["media-file-mismatch"] * 3
+    assert [f["category"] for f in outcome.findings] == ["media-file-mismatch"]
 
 
 def test_an_empty_trials_list_at_1_0_0_stays_not_applicable(tmp_path):
     """The empty-list refusal follows the 1.0.0 guard: the first rule never refuses (PR 45)."""
     folder, media = _without_trials(tmp_path, "2.2.0", [])
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    outcome = recording.from_evidence(
-        manifest, media, _planned_count(manifest), _results_by_index(manifest), "1.0.0"
-    )
+    outcome = recording.from_evidence(manifest, media, named_trial(manifest), "1.0.0")
     assert outcome.applicable is False and outcome.findings == []

@@ -22,7 +22,7 @@ A request uses `livingproof-evaluator-request/1.0.0`. A result uses `livingproof
 
 **Scenario.** The payload is one trial. The evaluator grades that trial's steps against its recording and returns a robot result for each step: `PASS`, `FAIL`, `INCONCLUSIVE`, or `NOT_EVALUATED`. `NOT_EVALUATED` is the not-evaluated result. Its reason is `unknown_step`, `unbound_observable` or `missing_threshold` (a limit the run manifest does not give; no default stands in). The scenario payload has step verdicts and has no test-system status. A step may also carry optional `details` with `observed`, `threshold`, `margin`, and `unit`: the measured value, the limit it was graded against, how far the observed value is from that limit, and their unit. The field is generic, not Scenario-specific. A step may omit it. Folding those verdicts into a grade stays deferred.
 
-**Integrity.** The payload is one run's manifest, verification lock, and trial evidence, plus the checks that were reported. It reports test-system status for the run and for each planned trial, together with findings. `success` is test-system success. `percentage` is a share from 0 to 100. The run percentage is the minimum percentage among the applicable checks in that result. When every reported check is not applicable, the run is `INCONCLUSIVE` with no percentage (result format 1.2.0; see below). A result whose checks succeeded has test-system status `COMPLETED`. A result with a failed check has test-system status `ERROR` and conclusion `INCONCLUSIVE`.
+**Integrity.** The payload is one run's manifest, verification lock, and trial evidence, plus the checks that were reported. It reports test-system status for the run and for the named trial, together with findings. `success` is test-system success. `percentage` is a share from 0 to 100. The run percentage is the minimum percentage among the applicable checks in that result. When every reported check is not applicable, the run is `INCONCLUSIVE` with no percentage (result format 1.2.0; see below). A result whose checks succeeded has test-system status `COMPLETED`. A result with a failed check has test-system status `ERROR` and conclusion `INCONCLUSIVE`.
 
 **A run where no check is applicable (result format 1.2.0).** Nothing was judged, so the run is not a pass. From `livingproof-evaluator-result/1.2.0` the run has `test_system_status` `INCONCLUSIVE`, `conclusion` `INCONCLUSIVE`, `success` false, and no `percentage`. Trials are reported as before. `examples/integrity/all-not-applicable/` is this case: a run with unmet preconditions, where `completeness` and `plan-conformance` are both not applicable. The schema requires this reading at 1.2.0 whenever every check is not applicable, and refuses the `INCONCLUSIVE` status at 1.0.0 and 1.1.0. The reference rule is `run_summary` in `tests/integrity_rules.py`. If at least one check is applicable the run reads as before, `COMPLETED` or `ERROR`, with the minimum percentage among the applicable checks.
 
@@ -38,11 +38,11 @@ Each integrity check is a small rule with its own id, version, schema, recorded 
 
 | Id | Version | Rule |
 | --- | --- | --- |
-| `completeness` | 1.1.0 | Every planned trial has a recording and observations. None are missing, truncated, or empty. The trial ended on its own: termination `completed`. `timeout` and `crash` are test-system findings, and `completeness` is the only check that reports them. When plan-conformance's preconditions are unmet the check is not applicable. |
+| `completeness` | 1.1.0 | The named trial has a recording and observations. None are missing, truncated, or empty. The trial ended on its own: termination `completed`. `timeout` and `crash` are test-system findings, and `completeness` is the only check that reports them. When plan-conformance's preconditions are unmet the check is not applicable. A manifest with no trial name is a finding. |
 | `pins` | 1.1.0 | The manifest pin hashes match the verification lock for specs, runner, verifier, world, and configuration. A subject that cannot be compared is listed in `not_checked` and is not counted. |
 | `same-input-agreement` | 1.0.0 | Identical recordings with different outcomes are a grader problem. Different recordings follow `robot_determinism`. |
 | `ci-publisher` | 1.0.0 | A check run left open after the publisher received HTTP 404 is a test-system finding. |
-| `plan-conformance` | 1.1.0 | The plan, the trials, and the lock agree on the trial count and the command speed. `trials.results[].index` is exactly 1 to N and each path is `trials/trial-NN.json` for its own index. A run whose preconditions are unmet is not applicable. |
+| `plan-conformance` | 1.2.0 | The plan and the lock agree on the command speed. The check does not compare a trial count. A run whose preconditions are unmet is not applicable. |
 | `termination` | 1.1.0 | Every trial that ended on its own records a stop reason, and the plan allows it. `simulation-broken` is never allowed. A timeout or crash is not reported here: the check refers to the `completeness` finding. |
 | `recording` | 1.2.0 | Each present recording is a usable MCAP file: it has a valid footer, the required channels have messages, timestamps never go backwards, no gap is over the limit, and the file matches `media.json`. A recording the reader refused at a decompression cap is `recording-over-limit`. No media means not applicable. |
 
@@ -52,15 +52,15 @@ The first three are the checks named on issue 6. `ci-publisher` is the check nam
 
 These three checks were registered together at 1.0.0. Termination and plan-conformance are at 1.1.0, and recording is at 1.2.0. Termination never allows `simulation-broken`; plan-conformance and recording 1.1.0 require `not_checked` (the denominator rule itself did not change for them); recording 1.2.0 adds `recording-over-limit`. Version 1.0.0 of each stays valid, and recording 1.1.0 stays valid. They are the contract for the evaluator implementation that builds them next. The contract carries the rule, the evidence, and the finding categories. Reading a trial file or an MCAP recording belongs to the implementation, which puts what it read into `evidence.<check id>`.
 
-**`plan-conformance`.** The evidence is the plan's trial count and command speed, `trials.count`, the `trials.results` entries (`index` and `path`), and the lock's own plan when the manifest embeds a lock block.
+**`plan-conformance`.** From 1.2.0 the evidence is the plan's command speed and the lock's command speed when the manifest embeds a lock block. The check does not read a trial count or `trials.results`.
 
-- The plan trial count, `trials.count`, the number of `trials.results` entries, and the lock's plan trial count must agree. Each disagreeing comparison is `trial-count-mismatch`.
 - The plan `command_speed` must equal the lock's, or the finding is `command-speed-mismatch`.
-- The indexes must be exactly 1 to N, where N is the plan trial count: `index-missing`, `index-duplicate`, and `index-out-of-range`. Each path must be `trials/trial-NN.json` for its own index, or the finding is `path-mismatch`.
-- When the manifest has no lock block, the lock comparisons are not made, are not counted, and are listed in `not_checked` as `lock-trial-count` and `lock-command-speed`. A lock with no `command_speed`, or a plan with none, lists `lock-command-speed` alone.
+- When the manifest has no lock block, or the plan or the lock records no command speed, that comparison is not made and is listed in `not_checked` as `lock-command-speed`. With nothing compared, the check is not applicable.
 - A run whose preconditions are unmet runs no trials, and `evidence['plan-conformance'].preconditions.met` is `false`. The check is then not applicable, not an error.
 - The findings carry no trial id. A missing or hash-mismatched trial file stays a `completeness` finding, so this check never repeats one.
-- `percentage` is 100 times the subjects without a finding divided by the subjects. The subjects are the comparisons that were made, one per index 1 to N, and one per result entry whose index is outside 1 to N. A run with two disagreeing counts and nothing else wrong, out of three counts, one command speed, and four indexes, is 6 of 8 subjects clean and reads 75.
+- `percentage` is 100 when the command speeds agree and 0 when they do not.
+
+Versions 1.0.0 and 1.1.0 stay valid. They compared trial counts and `trials/trial-NN.json` paths. The current check does not.
 
 **`termination`.** The evidence is `allowed_stop_reasons`, which the plan declares, and for each trial the stop reason it records and the stop reason the manifest copies.
 
@@ -135,10 +135,10 @@ An item has `reason` and exactly one of `subject` (a check whose subjects are na
 | Check | Already followed the denominator rule? | What `not_checked` holds |
 | --- | --- | --- |
 | `pins` | No. 1.0.0 divided by five. | Pin subjects with `not-recorded` or `not-declared`. |
-| `plan-conformance` | Yes. Only the comparisons that were made are subjects. | `lock-trial-count` and `lock-command-speed` with `not-declared`. |
+| `plan-conformance` | Yes. Only the comparisons that were made are subjects. | `lock-command-speed` with `not-declared`. |
 | `termination` | Yes. Only trials that ended on their own count, and a timeout or crash is a referral. | Nothing. The check has no skipped subject, so it does not report the field. |
 | `recording` | Yes. Only recordings completeness reports as present are judged. | Trials with `not-present` or `not-recorded`. |
-| `completeness` | Not a denominator question: planned trials are all subjects. | Nothing. See below for when it applies. |
+| `completeness` | Not a denominator question: the named trial is the subject. | Nothing. See below for when it applies. |
 
 The denominator rule itself needed no change for plan-conformance, termination and recording: their 1.0.0 rule already counted only what they judged. plan-conformance and recording move to 1.1.0 because `not_checked` is now required on them, and termination because of `simulation-broken`.
 
@@ -157,7 +157,7 @@ The schema enforces two of the pins rules: a pins check that is not applicable l
 
 **`simulation-broken` (termination 1.1.0).** A plan cannot allow a broken simulation. From 1.1.0 it is a `disallowed-stop-reason` finding for every trial that records it, so it always surfaces as a failure. `examples/integrity/termination/simulation-broken/` is a plan that lists it and a trial that records it.
 
-`completeness` percentage is 100 times the complete planned trials divided by the planned trials. `pins` percentage is 100 times the matching checked subjects divided by the checked subjects (1.0.0: divided by five). `same-input-agreement` percentage is 100 times the agreeing comparable groups divided by the comparable groups, and 100 when the run has no comparable group. A comparable group is two or more trials that share an input hash and have recording hashes. `ci-publisher` percentage is 100 times the check runs that were not left open after HTTP 404, divided by the check runs in the evidence.
+`completeness` percentage is 100 when the named trial is complete and 0 when it is not. On a request it is 100 times the complete trials the request names divided by those trials. `pins` percentage is 100 times the matching checked subjects divided by the checked subjects (1.0.0: divided by five). `same-input-agreement` percentage is 100 times the agreeing comparable groups divided by the comparable groups, and 100 when the run has no comparable group. A comparable group is two or more trials that share an input hash and have recording hashes. `ci-publisher` percentage is 100 times the check runs that were not left open after HTTP 404, divided by the check runs in the evidence.
 
 ### Validating a result
 

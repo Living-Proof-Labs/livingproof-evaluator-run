@@ -6,17 +6,11 @@
     "content": {
       "scenario": "walk-hallway",
       "plan": {
-        "trials": {
-          "count": 3
-        },
         "command_speed": 0.5
       }
     }
   },
   "plan": {
-    "trials": {
-      "count": 3
-    },
     "command_speed": 0.5
   },
   "preconditions": [
@@ -26,8 +20,8 @@
       "detail": "walk-hallway is not named by the robot manifest scenarios"
     }
   ],
-  "trials": {
-    "count": 3,
-    "results": []
+  "trial": {
+    "name": "hallway",
+    "path": "trials/hallway/trial.json"
   }
 }

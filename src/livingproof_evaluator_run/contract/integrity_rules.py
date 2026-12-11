@@ -10,8 +10,9 @@ that the rules fix: applicable, percentage, findings as (category, trial_id) pai
 summary, and for termination its referrals.
 
 Five checks have a rule that changed in a later check version. ``pins`` is 1.1.0 only (its
-1.0.0 rule divided by five and had no ``not_checked``). ``termination``, ``plan_conformance``
-and ``completeness_applicable`` take ``version`` and **default to 1.1.0**. ``recording``
+1.0.0 rule divided by five and had no ``not_checked``). ``termination`` and ``completeness_applicable`` take ``version`` and **default to 1.1.0**.
+``plan_conformance`` defaults to **1.2.0** (command speed only; 1.0.0 and 1.1.0 still compare
+trial counts). ``recording``
 defaults to **1.2.0**, its current rule; pass ``"1.1.0"`` or ``"1.0.0"`` for an earlier one.
 1.1.0 never allows ``simulation-broken``, reports ``not_checked`` (recording and
 plan-conformance), and leaves a file with no valid footer to completeness. 1.2.0 adds
@@ -21,6 +22,7 @@ Where a check reports ``not_checked``, its subjects are outside the denominator 
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 COMPLETENESS_CATEGORY = {"timeout": "ended-by-timeout", "crash": "ended-by-crash"}
@@ -99,14 +101,57 @@ def _trial_path(index: int) -> str:
     return f"trials/trial-{index:02d}.json"
 
 
-def plan_conformance(payload: dict[str, Any], version: str = "1.1.0") -> dict[str, Any] | None:
-    """The plan, the trials and the lock agree. Subjects are the comparisons made,
-    one per index 1..N, and one per result entry whose index is outside 1..N."""
+def _speed_value(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def plan_conformance(payload: dict[str, Any], version: str = "1.2.0") -> dict[str, Any] | None:
+    """The plan and the lock agree on command speed.
+
+    1.2.0 compares command speed only. 1.0.0 and 1.1.0 also compare trial counts and
+    ``trials/trial-NN.json`` paths: one subject per index 1..N, and one per result entry
+    whose index is outside 1..N.
+    """
     evidence = payload.get("evidence", {}).get("plan-conformance")
     if evidence is None:
         return None
     if not evidence.get("preconditions", {}).get("met", True):
         return _not_applicable() if version == "1.0.0" else {**_not_applicable(), "not_checked": []}
+    if version == "1.2.0":
+        plan = evidence.get("plan") if isinstance(evidence.get("plan"), dict) else {}
+        lock = evidence.get("lock") if isinstance(evidence.get("lock"), dict) else None
+        lock_plan = lock.get("plan") if isinstance(lock, dict) else None
+        lock_plan = lock_plan if isinstance(lock_plan, dict) else None
+        plan_speed = plan.get("command_speed") if "command_speed" in plan else None
+        has_lock_speed = isinstance(lock_plan, dict) and "command_speed" in lock_plan
+        if plan_speed is None or not has_lock_speed:
+            return {
+                "applicable": False,
+                "findings": [],
+                "not_checked": [{"subject": "lock-command-speed", "reason": "not-declared"}],
+            }
+        lock_speed = lock_plan["command_speed"]
+        findings: list[dict[str, Any]] = []
+        failing = 0
+        both_speeds = all(
+            isinstance(value, int | float) and not isinstance(value, bool) and value > 0
+            for value in (plan_speed, lock_speed)
+        )
+        if not (both_speeds and plan_speed == lock_speed):
+            failing = 1
+            findings.append(
+                _finding(
+                    "command-speed-mismatch",
+                    f"The plan's command_speed is {_speed_value(plan_speed)}"
+                    f" and the lock's is {_speed_value(lock_speed)}.",
+                )
+            )
+        return {
+            "applicable": True,
+            "percentage": _share(1 - failing, 1),
+            "findings": findings,
+            "not_checked": [],
+        }
     planned = evidence["plan"]["trial_count"]
     results = evidence["trials"]["results"]
     findings: list[dict[str, Any]] = []

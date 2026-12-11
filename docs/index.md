@@ -4,7 +4,7 @@ Evaluates run infrastructure and evidence suitability for judging robot capabili
 
 ## Start here
 
-The first slice is a completeness check on hallway evidence: planned trial
+The first slice is a completeness check on hallway evidence: the named trial's
 count versus observation files present, and declared digests matching. Four checks
 follow: `pins`, `plan-conformance`, `termination` and `recording`. It reports test-system status only. It never
 grades the robot. Later checks are added one
@@ -99,39 +99,27 @@ row per check, then each item a check did not check with its reason, then the se
 used. Failed rows come first. There are at most 50 rows; any overflow ends in one
 `More rows` row. A row list the contract would refuse exits 1 with nothing written.
 
-- `plan-conformance` 1.1.0: the trials that ran are the trials that were planned. It reads
-  structure only and never opens a trial file, so a missing or hash-mismatched trial file stays
-  a `completeness` finding and a `plan-conformance` finding carries no trial id. Every finding
-  is classified `test_system`; none carries a robot verdict.
+- `plan-conformance` 1.2.0: the plan and the lock agree on the command speed. It does not
+  compare a trial count. It reads structure only and never opens a trial file, so a missing or
+  hash-mismatched trial file stays a `completeness` finding and a `plan-conformance` finding
+  carries no trial id. Every finding is classified `test_system`; none carries a robot verdict.
 
 | Subject | Finding when it disagrees |
 | --- | --- |
-| `trials.count`, the number of `trials.results` entries, and the lock's `plan.trials.count`, each against `plan.trials.count` | `trial-count-mismatch` |
 | `plan.command_speed` against the lock's, when both record one | `command-speed-mismatch` |
-| each index 1 to N (N is the plan's trial count) | `index-missing` when no entry has it, `index-duplicate` when several do, `path-mismatch` when an entry's `path` is not `trials/trial-NN.json` for its own index |
-| each entry whose index is not an integer from 1 to N | `index-out-of-range` |
 
-The share is the subjects without a finding divided by all subjects, times 100. The subjects
-are the comparisons that were made: one per count compared, one for the command speed when it
-was compared, one per index 1 to N, and one per entry outside 1 to N. When the manifest embeds
-no lock, the lock comparisons are not made and are not counted, and the summary says
-`Not checked: the plan against the lock.` A command speed is compared only when both the plan
-and the lock record one.
+The share is 100 when that comparison agrees and 0 when it does not. A command speed is
+compared only when both the plan and the lock record one. With nothing to compare, the check
+is not applicable.
 
 A run whose preconditions are unmet runs no trials. The manifest then lists a precondition
-with `"met": false` (and no `"required": false`), `trials.results` is empty and the planned
-count stays at least 1. `plan-conformance` is **not applicable** (`applicable: false`, no
-percentage), not an error and not a pass. Evidence that cannot be compared (no plan trial
-count, no `trials.count`, `trials.results` not a list) is also not applicable, and the summary
-says what was missing. An entry that cannot be placed, such as an index that is a string, a
-boolean or a number with a fraction, or a path that is not text, is a finding and never an
-exception. `completeness` still reports a run with unmet preconditions by its own rule; this
-check does not change that.
+with `"met": false` (and no `"required": false`). `plan-conformance` is **not applicable**
+(`applicable: false`, no percentage), not an error and not a pass. `completeness` follows the
+same condition and does not report the named trial as missing.
 
-At 1.1.0 the check says what it left out in `not_checked` (required; empty when nothing was
-left out). With no lock in the evidence both lock comparisons are listed, `lock-trial-count` and
-`lock-command-speed`, with the reason `not-declared`; with a lock that records no command speed,
-`lock-command-speed` is listed alone. A check that is not applicable lists both.
+At 1.2.0 the check says what it left out in `not_checked` (required; empty when the speed was
+compared). With no command speed to compare, `lock-command-speed` is listed with the reason
+`not-declared`. Versions 1.0.0 and 1.1.0 stay valid and compared trial counts.
 
 On an evaluator request the evidence is `integrity.evidence["plan-conformance"]`, as the
 contract defines it. A request without it reports the check as not applicable. The check
@@ -148,8 +136,8 @@ version.
 
 | Where it is read | What |
 | --- | --- |
-| the trial's stop reason | `end` in the trial's observation file, `trials/trial-NN.json` |
-| the manifest's copy | `trials.results[].outcome` |
+| the trial's stop reason | `end` in the trial file at `trial.path` (`trials/<name>/trial.json`) |
+| the manifest's copy | `trial.outcome` |
 | the plan's allowed list | `plan.allowed_stop_reasons` in the manifest, else the same key in the embedded lock's plan, else the default |
 
 The runner's words map to the contract's stop reasons: `crossed_exit` is `mission-done`,
@@ -210,13 +198,13 @@ it. A robot file that is not listed, is missing, or is not a usable MCAP is
 fails. The evidence manifest records neither, so the
 evaluator takes the artifact's directory as `--media DIR`. The runner re-runs each trial for its
 recording and keeps the file only if the observation hashes to the evidence's digest, which is why
-`observation_sha256` is the link back to `trials.results[].sha256`.
+`observation_sha256` is the link back to `trial.sha256`.
 
 | Where it is read | What |
 | --- | --- |
 | the recording | `DIR/<mcap.path>` for each trial `media.json` lists, read with the `mcap` package |
 | the size and digest it should have | `mcap.bytes` and `mcap.sha256` in `media.json` |
-| the observation it belongs to | `observation_sha256` in `media.json`, against `trials.results[].sha256` in the manifest |
+| the observation it belongs to | `observation_sha256` in `media.json`, against `trial.sha256` in the manifest |
 | the gap limit | `plan.recording.max_gap_seconds` in the manifest, else the same key in the embedded lock's plan. **No default.** |
 | the required channels | `plan.recording.required_channels`, else the lock's plan, else `/base_pose` and `/joint_states` (the two channels the media job always writes), and the summary says so |
 
@@ -240,8 +228,8 @@ contract's examples is a proposal that has not been approved, and nothing here u
 | `observation-link-mismatch` | `observation_sha256` in `media.json` differs from the run evidence |
 
 The share is the judged recordings without a finding over the judged recordings. A recording is
-judged when `media.json` lists a planned trial and its file is there and readable. Every other
-planned trial is listed in the check's `not_checked`, which is required at 1.1.0 and empty when
+judged when `media.json` lists the named trial and its file is there and readable. A named
+trial that was not judged is listed in the check's `not_checked`, which is required at 1.1.0 and empty when
 everything was judged:
 
 | Reason | When |

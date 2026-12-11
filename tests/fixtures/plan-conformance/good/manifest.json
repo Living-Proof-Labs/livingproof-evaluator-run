@@ -6,17 +6,11 @@
     "content": {
       "scenario": "walk-hallway",
       "plan": {
-        "trials": {
-          "count": 3
-        },
         "command_speed": 0.5
       }
     }
   },
   "plan": {
-    "trials": {
-      "count": 3
-    },
     "command_speed": 0.5
   },
   "preconditions": [
@@ -26,27 +20,10 @@
       "detail": "walk-hallway"
     }
   ],
-  "trials": {
-    "count": 3,
-    "results": [
-      {
-        "index": 1,
-        "path": "trials/trial-01.json",
-        "sha256": "98c84d7f4730189889d264ba1bfe042275a9c2fcde144f946f8a800bcb9fc48a",
-        "outcome": "crossed_exit"
-      },
-      {
-        "index": 2,
-        "path": "trials/trial-02.json",
-        "sha256": "b9d2361f13cad48f756d824b66d601ca06ca92774902971ad1f4dc0cd62cc25a",
-        "outcome": "crossed_exit"
-      },
-      {
-        "index": 3,
-        "path": "trials/trial-03.json",
-        "sha256": "42d67b6393a95328a877b4ef758c1b62441f4fa2d78a968125bb3adacf211ee8",
-        "outcome": "crossed_exit"
-      }
-    ]
+  "trial": {
+    "name": "hallway",
+    "path": "trials/hallway/trial.json",
+    "sha256": "98c84d7f4730189889d264ba1bfe042275a9c2fcde144f946f8a800bcb9fc48a",
+    "outcome": "crossed_exit"
   }
 }

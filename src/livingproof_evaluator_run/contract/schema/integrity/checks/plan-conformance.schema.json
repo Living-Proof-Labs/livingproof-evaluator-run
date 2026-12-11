@@ -1,22 +1,25 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/plan-conformance.schema.json",
-  "title": "plan-conformance 1.1.0",
-  "description": "The trials that ran are the trials that were planned. The plan trial count, trials.count, the number of trials.results entries, and the lock's plan trial count agree. The plan command_speed matches the lock's. trials.results[].index is exactly 1 to N, with no duplicate, missing, or out-of-range index, and each path is trials/trial-NN.json for its own index. A run whose preconditions are unmet runs no trials, and the check is not applicable. A missing or hash-mismatched trial file stays a completeness finding, so this check reports count and index disagreements only and its findings carry no trial id. When the lock block is absent, the lock comparisons are not made, are not counted, and are listed in not_checked as lock-trial-count and lock-command-speed with reason not-declared. A lock that has no command_speed lists lock-command-speed only. A plan with no command_speed also leaves that comparison out and lists it. Version 1.1.0 requires not_checked, and an empty list means every comparison was made, also when the check is not applicable. Version 1.0.0, which stays valid, has no not_checked. percentage is 100 times the number of subjects without a finding divided by the number of subjects. The subjects are the comparisons that were made, one per index 1 to N, and one per result entry whose index is outside 1 to N. Evidence for this check is evidence['plan-conformance'].",
+  "title": "plan-conformance 1.2.0",
+  "description": "The plan command_speed matches the lock's. From 1.2.0 this check does not compare a trial count and does not read trials.results or trials/trial-NN.json paths. A run whose preconditions are unmet runs no trials, and the check is not applicable. A missing or hash-mismatched trial file stays a completeness finding, so a finding here carries no trial id. When the command speed cannot be compared, the check is not applicable and not_checked lists lock-command-speed with reason not-declared. percentage is 100 when the speeds agree and 0 when they do not. Versions 1.0.0 and 1.1.0 stay valid and still compared trial counts and numbered trial paths; 1.1.0 requires not_checked and may list lock-trial-count. Version 1.0.0 has no not_checked. Evidence for this check is evidence['plan-conformance'].",
   "$defs": {
     "plan": {
       "type": "object",
       "unevaluatedProperties": false,
-      "required": ["trial_count"],
       "properties": {
-        "trial_count": {"type": "integer", "minimum": 0},
+        "trial_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Ignored from 1.2.0. Versions 1.0.0 and 1.1.0 compared it."
+        },
         "command_speed": {"type": "number", "exclusiveMinimum": 0}
       }
     },
     "evidence": {
       "type": "object",
       "unevaluatedProperties": false,
-      "required": ["plan", "trials"],
+      "required": ["plan"],
       "properties": {
         "preconditions": {
           "type": "object",
@@ -33,7 +36,7 @@
         "trials": {
           "type": "object",
           "unevaluatedProperties": false,
-          "required": ["count", "results"],
+          "description": "Ignored from 1.2.0. Versions 1.0.0 and 1.1.0 compared count and results.",
           "properties": {
             "count": {"type": "integer", "minimum": 0},
             "results": {
@@ -64,6 +67,26 @@
   "allOf": [
     {
       "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/result.schema.json#/$defs/check"
+    },
+    {
+      "if": {
+        "properties": {"version": {"const": "1.2.0"}},
+        "required": ["version"]
+      },
+      "then": {
+        "properties": {
+          "findings": {
+            "items": {
+              "properties": {"category": {"enum": ["command-speed-mismatch"]}}
+            }
+          },
+          "not_checked": {
+            "items": {
+              "properties": {"subject": {"enum": ["lock-command-speed"]}}
+            }
+          }
+        }
+      }
     }
   ],
   "unevaluatedProperties": false,
@@ -75,7 +98,7 @@
   "else": {"required": ["not_checked"]},
   "properties": {
     "id": {"const": "plan-conformance"},
-    "version": {"enum": ["1.0.0", "1.1.0"]},
+    "version": {"enum": ["1.0.0", "1.1.0", "1.2.0"]},
     "not_checked": {
       "items": {
         "required": ["subject"],

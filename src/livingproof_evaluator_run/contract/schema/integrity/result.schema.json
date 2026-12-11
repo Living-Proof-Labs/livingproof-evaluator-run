@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/result.schema.json",
   "title": "Run integrity result payload",
-  "description": "Test-system status for the run and for each planned trial, plus the checks that were reported. success and percentage are the quantitative result. percentage is a share from 0 to 100, and the document has no count of successes out of a count of trials. A failed check marks the run ERROR and INCONCLUSIVE. When no check is applicable the run is INCONCLUSIVE with no percentage (result format 1.2.0). A subject a check did not check is listed in that check's not_checked, outside the denominator of its percentage. This schema has no robot verdict: verdict, grade, pass, and fail are rejected, and finding categories are lowercase slugs.",
+  "description": "Test-system status for the run and for the named trial, plus the checks that were reported. success and percentage are the quantitative result. percentage is a share from 0 to 100, and the document has no count of successes out of a count of trials. A failed check marks the run ERROR and INCONCLUSIVE. When no check is applicable the run is INCONCLUSIVE with no percentage (result format 1.2.0). A subject a check did not check is listed in that check's not_checked, outside the denominator of its percentage. This schema has no robot verdict: verdict, grade, pass, and fail are rejected, and finding categories are lowercase slugs. trials may be empty when the manifest does not name a trial.",
   "type": "object",
   "unevaluatedProperties": false,
   "required": ["run", "trials", "checks"],
@@ -10,7 +10,7 @@
     "run": {"$ref": "#/$defs/run"},
     "trials": {
       "type": "array",
-      "minItems": 1,
+      "minItems": 0,
       "items": {"$ref": "#/$defs/trial_status"}
     },
     "checks": {
