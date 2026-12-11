@@ -11,10 +11,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import bombs
 import pytest
-import test_recording as rt
 
+import bombs
+import test_recording as rt
 from livingproof_evaluator_run import evaluate, mcap_reader, recording
 
 EXAMPLE = rt.base.EXAMPLES_ROOT / "recording" / "over-limit"
@@ -101,7 +101,7 @@ def test_a_bomb_in_a_run_keeps_the_trial_present_and_judged(tmp_path: Path) -> N
         if index == 3:
             path.write_bytes(bombs.mcap_with_chunk(bombs.zeros_zstd(1 << 28)))
 
-    document, check = rt._doctored(tmp_path, edit=swap)
+    _document, check = rt._doctored(tmp_path, edit=swap)
     assert [(f["trial_id"], f["category"]) for f in check["findings"]] == [
         ("hallway", "recording-over-limit")
     ]

@@ -23,11 +23,11 @@ import sys
 import textwrap
 from pathlib import Path
 
-import bombs
 import pytest
+
+import bombs
 import recordings as rec
 import test_recording as base
-
 from livingproof_evaluator_run import mcap_reader
 
 ROOT = Path(__file__).resolve().parent.parent

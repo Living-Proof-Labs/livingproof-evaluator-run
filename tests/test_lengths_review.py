@@ -13,11 +13,11 @@ import json
 from pathlib import Path
 
 import pytest
-import test_completeness as base
-from test_pins import _check
 
+import test_completeness as base
 from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run.plain import DESCRIPTOR_LIMITS, FINDING_LIMITS, MAX_FINDINGS
+from test_pins import _check
 
 EXAMPLES = base.EXAMPLES_ROOT
 

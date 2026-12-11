@@ -12,12 +12,12 @@ import json
 from pathlib import Path
 
 import pytest
-import test_completeness as base
-from test_pins import GOOD, ZERO, _check, _copy, _edit
 
+import test_completeness as base
 from livingproof_evaluator_run import pins
 from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run.plain import VALUE_LIMIT, escape, is_plain, shown
+from test_pins import GOOD, ZERO, _check, _copy, _edit
 
 ODD = ["abc\n", "a\tb", "<b>x</b>", "a\x00b", "a\x7fb", "a\x85b", "a\u2028b", "a\u2029b", "\r\n"]
 

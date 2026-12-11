@@ -12,7 +12,6 @@ import json
 from pathlib import Path
 
 import test_completeness as base
-
 from livingproof_evaluator_run import evaluate
 
 EXAMPLES = base.EXAMPLES_ROOT

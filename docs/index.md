@@ -34,6 +34,16 @@ is a result, not a failure of the smoke.
   reported once, here, and `recording` does not judge it. Without `--media`, or when the
   manifest's preconditions are unmet, recordings are not looked at. The check never carries
   `not_checked`.
+
+  **No trial count, and a manifest with no trial.** Run Integrity reads no trial count.
+  livingproof-verifier 13 records the run's one trial as `trial: {name, path, sha256, outcome}`
+  and drops the planned and recorded counts, and a manifest without them is judged on its named
+  trial. Until [#193](https://github.com/Living-Proof-Labs/livingproof-evaluator-run/pull/193) a
+  manifest with no count was refused (exit 2, no result). It no longer is. A manifest that names no
+  trial, or whose `trial.name` is empty or blank (a verifier run without a simulator records the
+  configured manifest as it is), is the contract's `missing-trial-name` finding with no trial id:
+  a schema-valid ERROR result with one `unnamed` trial row, exit 0, whatever the run's
+  preconditions say, because there is no trial to excuse.
 - `pins` 1.1.0: compares the pins the verification lock declares (embedded in the
   manifest as `lock.content`) with what the run recorded, for five subjects.
   A mismatch is one `hash-mismatch` finding on that subject. It names the declared
@@ -268,12 +278,6 @@ findings, and an applicable one needs `limits`, which the check never invents), 
 for a malformed request. A known version with a sound body and no declared gap limit is not
 applicable, not refused. A media directory with no `media.json` at all is also not applicable, as
 it was. At recording 1.0.0, which predates this rule, a broken `media.json` stays not applicable.
-
-Run Integrity reads no trial count. livingproof-verifier 13 records the run's one trial as
-`trial: {name, path, sha256, outcome}` and drops the planned and recorded counts, and a manifest
-without them is judged on its named trial. A manifest that names no trial (a verifier run without
-a simulator records the configured manifest as it is) is not refused: it is the contract's
-`missing-trial-name` finding, a schema-valid ERROR result, exit 0.
 
 With nothing judged, or no media, the check is not applicable: it reports no percentage and no
 `limits`, and `not_checked` is empty. A run with no media passes as it did before this check, and

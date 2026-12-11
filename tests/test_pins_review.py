@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 import test_completeness as base
 from test_pins import _SUBJECT_LABEL, GOOD, ZERO, _check, _copy, _edit, _run, _world
 

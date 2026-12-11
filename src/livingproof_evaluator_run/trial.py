@@ -15,6 +15,8 @@ in the trial file.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 MISSING_NAME = "The evidence manifest has no trial name."
 # trial.outcome when the trial could not run as planned. A test-system status, never a grade.
 ERROR = "ERROR"
@@ -59,3 +61,19 @@ def named_trial(manifest: object) -> dict | None:
         "sha256": digest if isinstance(digest, str) and digest != "" else None,
         "outcome": raw.get("outcome"),
     }
+
+
+def inside(folder: Path, recorded: str) -> Path | None:
+    """The file ``recorded`` names under ``folder``, or None when it would leave the folder.
+
+    ``trial.path`` comes from the manifest, so it is not trusted: a ``..`` segment, an absolute
+    path, or a symlink that resolves outside ``folder`` must not be read. The returned path is
+    the resolved file, so what is read and hashed is what was checked. A path that cannot be
+    resolved (for example an embedded NUL) is also None.
+    """
+    try:
+        root = folder.resolve()
+        target = (root / recorded).resolve()
+    except (OSError, ValueError, RuntimeError):
+        return None
+    return target if target.is_relative_to(root) else None

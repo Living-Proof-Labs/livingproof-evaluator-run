@@ -19,8 +19,9 @@ import json
 from pathlib import Path
 
 import pytest
+
 import recordings as rec
-from test_recording import _check, _categories, _doctored, _evidence, _media, _run
+from test_recording import _categories, _check, _doctored, _evidence, _media, _run
 
 ESTIMATED = "/estimated_pose"
 
@@ -109,7 +110,7 @@ def test_a_robot_file_whose_digest_differs_from_media_json_fails_that_trial(tmp_
     assert _categories(check) == ["media-file-mismatch"]
     (finding,) = check["findings"]
     assert finding["trial_id"] == "hallway" and "robot" in finding["summary"].lower()
-    assert round(check["percentage"], 1) == round(0, 1)
+    assert round(check["percentage"], 1) == 0
 
 
 def test_a_robot_file_with_timestamps_going_backwards_is_a_finding(tmp_path):
