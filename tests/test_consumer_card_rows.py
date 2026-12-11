@@ -76,9 +76,11 @@ READ = {
         ).replace("<p class='eval-check-title'>", '<p id="t3" class="eval-check-title big">')
     ),
     "uppercase-tags": _row(
-        lambda row: row.replace("<li ", "<LI ")
-        .replace("</li>", "</LI>")
-        .replace("<p class='eval-check-title'>", "<P CLASS='eval-check-title'>")
+        lambda row: (
+            row.replace("<li ", "<LI ")
+            .replace("</li>", "</LI>")
+            .replace("<p class='eval-check-title'>", "<P CLASS='eval-check-title'>")
+        )
     ),
     "character-references": _row(lambda row: row.replace(LABEL, "&#84;rials match&#x20;the plan")),
     "comment-in-title": _row(lambda row: row.replace(LABEL, "Trials match <!-- x -->the plan")),

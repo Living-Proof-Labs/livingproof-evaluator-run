@@ -33,7 +33,6 @@ from livingproof_evaluator_run.identity import (
     EVALUATOR_ID,
     EXECUTION,
     ICON,
-    KIND,
     PUBLISHER,
     PURPOSE,
     RESULT_FORMAT,
@@ -650,7 +649,6 @@ def _write_result(
         "evaluator": {
             "id": EVALUATOR_ID,
             "version": version,
-            "kind": KIND,
             "execution": EXECUTION,
             "display_name": DISPLAY_NAME,
             "publisher": PUBLISHER,

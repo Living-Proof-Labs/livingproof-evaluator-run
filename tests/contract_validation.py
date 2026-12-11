@@ -124,7 +124,7 @@ def validate_document(document: dict) -> list[str]:
     fmt = str(document.get("format", ""))
     name = "evaluator-request.schema.json" if "request/" in fmt else "evaluator-result.schema.json"
     errors = schema_errors(load(name), document)
-    if document.get("evaluator", {}).get("kind") == "integrity" and "integrity" in document:
+    if "integrity" in document:
         payload = (
             "integrity/request.schema.json" if "request/" in fmt else "integrity/result.schema.json"
         )
@@ -132,7 +132,7 @@ def validate_document(document: dict) -> list[str]:
             f"integrity/{item}"
             for item in schema_errors(load_integrity(payload), document["integrity"])
         )
-    if "result/" in fmt and document.get("evaluator", {}).get("kind") == "integrity":
+    if "result/" in fmt and "integrity" in document:
         errors.extend(_check_errors(document))
     errors.extend(_inconclusive_with_applicable_errors(document))
     return errors
