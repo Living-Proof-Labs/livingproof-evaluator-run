@@ -181,7 +181,7 @@ jobs:
           IMAGE: livingproof-run-integrity-smoke:${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          python -m pip wheel --no-deps --wheel-dir smoke-image/g1 smoke-g1
+          python -m pip wheel --no-deps --wheel-dir smoke-image/g1 ./smoke-g1
           cp tools/smoke/refresh_g1_runtime.py smoke-image/
           docker build --file tools/smoke/Dockerfile --tag "$IMAGE" smoke-image
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
