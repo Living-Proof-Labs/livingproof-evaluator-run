@@ -14,7 +14,6 @@ import json
 from pathlib import Path
 
 import test_completeness as base
-
 from livingproof_evaluator_run import evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 

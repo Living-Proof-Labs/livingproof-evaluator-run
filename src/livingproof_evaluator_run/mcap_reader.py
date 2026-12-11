@@ -43,6 +43,7 @@ import struct
 from array import array
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 import lz4.frame
@@ -154,7 +155,7 @@ def _largest_step(times: array | None) -> int:
     if times is None or len(times) < 2:
         return 0
     ordered = sorted(times)
-    return max(b - a for a, b in zip(ordered, ordered[1:], strict=False))
+    return max(b - a for a, b in pairwise(ordered))
 
 
 def messages(path: Path, caps: Caps = STANDARD_CAPS) -> Iterator[Message]:
@@ -203,7 +204,7 @@ def inspect(path: Path, caps: Caps = STANDARD_CAPS) -> Inspection:
     except ReadCapError as exc:
         hit = (exc.limit, exc.value) if exc.limit and exc.value is not None else None
         return Inspection(False, str(exc), (), True, hit)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - inspect never raises on a bad file, by contract
         return Inspection(False, _reason(exc), ())
     return Inspection(reason is None, reason, found)
 

@@ -24,8 +24,8 @@ import shutil
 from pathlib import Path
 
 import pytest
-import test_completeness as base
 
+import test_completeness as base
 from livingproof_evaluator_run import evaluate, evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 
@@ -589,7 +589,7 @@ def test_the_contract_examples_give_the_contract_check(name: str, tmp_path: Path
 def test_published_plan_conformance_results_are_only_1_2_0(name: str) -> None:
     """A published plan-conformance result is 1.2.0. Restoring a 1.0.0 or 1.1.0 example fails."""
     document = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
-    check = [c for c in _checks(document) if c["id"] == CHECK][0]
+    check = next(c for c in _checks(document) if c["id"] == CHECK)
     assert check["version"] == "1.2.0"
     assert "not_checked" in check
     rendered = json.dumps(check)
@@ -684,9 +684,8 @@ def _random_evidence(rng: random.Random) -> dict:
 
 def test_ours_equal_the_contract_reference_rules() -> None:
     """The implementation and the reference rule both compare command speed only."""
-    from livingproof_evaluator_run.contract import integrity_rules
-
     from livingproof_evaluator_run import plan_conformance
+    from livingproof_evaluator_run.contract import integrity_rules
 
     rng = random.Random(1)
     seen: set[str] = set()
@@ -710,9 +709,8 @@ def test_ours_equal_the_contract_reference_rules() -> None:
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:
-    from livingproof_evaluator_run.contract import integrity_rules
-
     from livingproof_evaluator_run import plan_conformance
+    from livingproof_evaluator_run.contract import integrity_rules
 
     rng = random.Random(2)
     assert plan_conformance.PLAN_CONFORMANCE_VERSION == "1.2.0"
