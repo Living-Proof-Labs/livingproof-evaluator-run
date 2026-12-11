@@ -6,18 +6,14 @@ The generic envelope schemas (evaluator request and result, descriptor, defs) co
 integrity schemas are this package's own contract, ``livingproof_evaluator_run.contract``,
 under this repository's ``$id`` namespace (#165); nothing is fetched.
 
-The locked livingproof-evaluator 1.x envelope still ``$ref``s its old integrity ids
-(``livingproof-evaluator/schema/integrity/...``). The generic contract must not define
-evaluator-specific shapes, so those ids resolve to an open object here, which is what
-livingproof-evaluator#185 makes the payload in the shared schema. The ``integrity`` payload is
-then validated separately against the packaged request or result schema, and each integrity
-check in a result against the schema its registry entry names.
+The generic envelope leaves the ``integrity`` payload open. It is validated separately against
+the packaged request or result schema, and each integrity check in a result against the schema its
+registry entry names.
 """
 
 from __future__ import annotations
 
 import json
-import re
 from functools import cache
 
 from jsonschema import Draft202012Validator
@@ -31,8 +27,6 @@ from livingproof_evaluator_run.contract import SCHEMA_ROOT as INTEGRITY_SCHEMA_R
 SCHEMA_ID = "https://github.com/Living-Proof-Labs/livingproof-evaluator/schema/"
 RUN_SCHEMA_ID = "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/"
 REGISTRY = "integrity/checks/registry.json"
-# What the generic envelope's old integrity ids stand for until livingproof-evaluator#185.
-OPEN_PAYLOAD = {"type": "object"}
 
 
 def load(relative: str) -> dict:
@@ -46,11 +40,9 @@ def load_integrity(relative: str) -> dict:
 
 
 def resolve(uri: str) -> dict:
-    """The schema document for an ``$id``: ours, generic, or the open stand-in."""
+    """The schema document for an ``$id``: ours or generic."""
     if uri.startswith(RUN_SCHEMA_ID):
         return load_integrity(uri[len(RUN_SCHEMA_ID) :])
-    if uri.startswith(SCHEMA_ID + "integrity/"):
-        return OPEN_PAYLOAD
     if uri.startswith(SCHEMA_ID):
         return load(uri[len(SCHEMA_ID) :])
     raise Unretrievable(uri)
@@ -100,11 +92,9 @@ def _check_errors(document: dict) -> list[str]:
 
 
 def _inconclusive_with_applicable_errors(document: dict) -> list[str]:
-    """From result 1.2.0 on, a run with an applicable check cannot be INCONCLUSIVE."""
+    """A run with an applicable check cannot be INCONCLUSIVE."""
     fmt = document.get("format")
     if not isinstance(fmt, str) or "result/" not in fmt:
-        return []
-    if re.fullmatch(r"livingproof-evaluator-result/1\.(0|1)\.(0|[1-9][0-9]*)", fmt):
         return []
     payload = document.get("integrity")
     if not isinstance(payload, dict) or not isinstance(payload.get("run"), dict):
