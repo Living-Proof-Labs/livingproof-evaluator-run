@@ -243,14 +243,7 @@ def test_every_category_has_a_doctored_case() -> None:
     enum = set(schema["properties"]["findings"]["items"]["properties"]["category"]["enum"])
     covered = {category for _, expected, _ in CASES.values() for category, _ in expected}
     assert covered == {"command-speed-mismatch"}
-    assert enum == {
-        "trial-count-mismatch",
-        "command-speed-mismatch",
-        "index-missing",
-        "index-duplicate",
-        "index-out-of-range",
-        "path-mismatch",
-    }
+    assert enum == {"command-speed-mismatch"}
 
 
 def test_findings_fixture_is_the_contract_example(tmp_path: Path) -> None:
@@ -526,6 +519,7 @@ def test_the_registry_and_the_enum_name_this_check_and_version() -> None:
     assert '"plan-conformance"' in text
     entry = next(item for item in registry["checks"] if item["id"] == CHECK)
     assert entry["version"] == "1.2.0"
+    assert "previous_versions" not in entry
     from livingproof_evaluator_run import plan_conformance
 
     assert plan_conformance.PLAN_CONFORMANCE_ID == CHECK
@@ -582,21 +576,26 @@ def test_the_contract_examples_give_the_contract_check(name: str, tmp_path: Path
     assert base._validate(document) == []
 
 
-@pytest.mark.parametrize("name", ["conformant", "findings", "preconditions-unmet"])
-def test_version_1_0_0_is_still_selectable_and_gives_the_published_example(name: str) -> None:
-    from livingproof_evaluator_run import plan_conformance
-
-    request = _request(name)
-    expected = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
-    want = [c for c in _checks(expected) if c["id"] == CHECK][0]
-    assert want["version"] == "1.0.0"
-    outcome = plan_conformance.from_request(request["integrity"], "1.0.0")
-    assert outcome.version == "1.0.0"
-    assert outcome.applicable is want["applicable"]
-    assert outcome.findings == want["findings"]
-    assert outcome.not_checked is None
-    if want["applicable"]:
-        assert outcome.percentage == want["percentage"]
+@pytest.mark.parametrize(
+    "name",
+    [
+        "conformant",
+        "findings",
+        "preconditions-unmet",
+        "no-lock",
+        "lock-checked",
+    ],
+)
+def test_published_plan_conformance_results_are_only_1_2_0(name: str) -> None:
+    """A published plan-conformance result is 1.2.0. Restoring a 1.0.0 or 1.1.0 example fails."""
+    document = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
+    check = [c for c in _checks(document) if c["id"] == CHECK][0]
+    assert check["version"] == "1.2.0"
+    assert "not_checked" in check
+    rendered = json.dumps(check)
+    assert "trial-count-mismatch" not in rendered
+    assert "lock-trial-count" not in rendered
+    assert base._validate(document) == []
 
 
 def test_a_lock_with_no_command_speed_lists_that_comparison_alone(tmp_path: Path) -> None:
@@ -683,10 +682,8 @@ def _random_evidence(rng: random.Random) -> dict:
     return evidence
 
 
-@pytest.mark.parametrize("version", ["1.1.0", "1.0.0"])
-def test_ours_equal_the_contract_reference_rules(version: str) -> None:
-    """Each version against the reference rule of that version (the reference defaults to
-    1.1.0, so the version is always passed; livingproof-evaluator#34)."""
+def test_ours_equal_the_contract_reference_rules() -> None:
+    """The implementation and the reference rule both compare command speed only."""
     from livingproof_evaluator_run.contract import integrity_rules
 
     from livingproof_evaluator_run import plan_conformance
@@ -697,10 +694,10 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
     for _ in range(600):
         evidence = _random_evidence(rng)
         payload = {"evidence": {CHECK: evidence}}
-        expected = integrity_rules.plan_conformance(payload, version)
-        outcome = plan_conformance.from_request(payload, version)
+        expected = integrity_rules.plan_conformance(payload)
+        outcome = plan_conformance.from_request(payload)
         assert outcome is not None
-        assert outcome.version == version
+        assert outcome.version == "1.2.0"
         assert outcome.applicable is expected["applicable"], evidence
         assert outcome.findings == expected["findings"], evidence
         assert outcome.not_checked == expected.get("not_checked"), evidence
@@ -709,7 +706,7 @@ def test_ours_equal_the_contract_reference_rules(version: str) -> None:
         seen.update(item["category"] for item in expected["findings"])
         listed.update(item["subject"] for item in expected.get("not_checked", []))
     assert seen == set(plan_conformance.CATEGORIES)
-    assert listed == ({"lock-trial-count", "lock-command-speed"} if version != "1.0.0" else set())
+    assert listed == {"lock-command-speed"}
 
 
 def test_the_default_version_is_the_current_one_and_is_the_references_default() -> None:

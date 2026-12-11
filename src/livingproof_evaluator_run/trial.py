@@ -3,8 +3,7 @@
 """The one trial a recorded evidence manifest names.
 
 The manifest carries ``trial: {name, path, sha256, outcome}``. ``path`` is
-``trials/<name>/trial.json``. This replaces ``plan.trials.count``, ``trials.count``
-and ``trials.results``. Run Integrity reads this object. It does not read ``run.json``.
+``trials/<name>/trial.json``. Run Integrity reads this object. It does not read ``run.json``.
 """
 
 from __future__ import annotations

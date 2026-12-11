@@ -45,7 +45,6 @@
     {
       "id": "plan-conformance",
       "version": "1.2.0",
-      "previous_versions": ["1.0.0", "1.1.0"],
       "schema": "schema/integrity/checks/plan-conformance.schema.json",
       "examples": [
         "examples/integrity/plan-conformance/conformant",

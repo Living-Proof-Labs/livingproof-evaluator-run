@@ -13,6 +13,7 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
 import test_completeness as base
 
 from livingproof_evaluator_run import evaluate_evidence
@@ -62,6 +63,10 @@ def test_the_contract_does_not_define_the_checks_by_a_planned_trial_count() -> N
     assert (
         "`completeness` percentage is 100 when the named trial is complete and 0 when it is not."
     ) in text
+    assert "Versions 1.0.0 and 1.1.0 stay valid" not in text
+    index = (Path(__file__).resolve().parents[1] / "docs" / "index.md").read_text(encoding="utf-8")
+    assert "Only version 1.2.0 is offered." in index
+    assert "stay valid and compared trial counts" not in index
 
 
 def test_a_manifest_with_no_count_is_the_named_trial(tmp_path: Path) -> None:
@@ -152,3 +157,63 @@ def test_the_digest_and_the_outcome_are_still_checked(tmp_path: Path) -> None:
     stop = _check(outcome, "termination")["findings"][0]
     assert stop["category"] == "stop-reason-mismatch"
     assert stop["trial_id"] == NAME
+
+
+def test_an_old_plan_conformance_version_cannot_be_selected_and_counts_are_not_read() -> None:
+    """Selecting 1.0.0 or 1.1.0 is not a plan-conformance argument, and a count is not read.
+
+    Restoring the dual-shape branch makes ``from_evidence(..., "1.0.0")`` return a count
+    finding instead of raising, so this test fails.
+    """
+    from livingproof_evaluator_run import plan_conformance
+    from livingproof_evaluator_run.contract import integrity_rules
+    from livingproof_evaluator_run.rows import item_row
+
+    assert plan_conformance.PREVIOUS_VERSIONS == ()
+    manifest = {
+        "plan": {"trials": {"count": 3}, "command_speed": 0.5},
+        "trials": {
+            "count": 9,
+            "results": [{"index": 7, "path": "trials/trial-07.json"}],
+        },
+        "lock": {"content": {"plan": {"trials": {"count": 1}, "command_speed": 0.5}}},
+    }
+    request_evidence = {
+        "plan": {"trial_count": 3, "command_speed": 0.5},
+        "trials": {"count": 9, "results": [{"index": 7, "path": "trials/trial-07.json"}]},
+        "lock": {"plan": {"trial_count": 1, "command_speed": 0.5}},
+    }
+    payload = {"evidence": {"plan-conformance": request_evidence}}
+    for version in ("1.0.0", "1.1.0"):
+        with pytest.raises(TypeError):
+            plan_conformance.from_evidence(manifest, version)  # type: ignore[call-arg]
+        with pytest.raises(TypeError):
+            plan_conformance.from_request(payload, version)  # type: ignore[call-arg]
+        with pytest.raises(TypeError):
+            integrity_rules.plan_conformance(payload, version)  # type: ignore[call-arg]
+    outcome = plan_conformance.from_evidence(manifest)
+    assert outcome.version == "1.2.0"
+    assert outcome.findings == []
+    assert outcome.applicable is True
+    rule = integrity_rules.plan_conformance(payload)
+    assert rule is not None
+    assert rule["findings"] == []
+    rendered = json.dumps(item_row({"subject": "lock-trial-count", "reason": "not-declared"}))
+    assert "Trial count against the lock" not in rendered
+    root = Path(__file__).resolve().parents[1] / "src"
+    banned = ("plan.trials.count", "trials.count", "trials.results", "trial-{index:02d}")
+    hits = [
+        f"{path.relative_to(root)}: {needle}"
+        for path in root.rglob("*")
+        if path.is_file() and path.suffix in {".py", ".json", ".md"}
+        for needle in banned
+        if needle in path.read_text(encoding="utf-8")
+    ]
+    assert hits == []
+    for relative in (
+        "completeness-preconditions-unmet/result.json",
+        "all-not-applicable/result.json",
+    ):
+        document = json.loads((base.EXAMPLES_ROOT / relative).read_text(encoding="utf-8"))
+        assert _check(document, "plan-conformance")["version"] == "1.2.0"
+        assert base._validate(document) == []

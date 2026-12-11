@@ -17,8 +17,8 @@ applicable.
 Where the evidence comes from (``livingproof-hallway-evidence/2.0.0``, as livingproof-sim-mujoco
 writes it):
 
-* the trial's stop reason is ``end`` in its observation file, ``trials/trial-NN.json``;
-* the manifest copies it as ``trials.results[].outcome``, the other record it must agree with;
+* the trial's stop reason is ``end`` in its observation file, ``trials/<name>/trial.json``;
+* the manifest copies it as ``trial.outcome``, the other record it must agree with;
 * the runner's words map to the contract's (``END_TO_STOP_REASON``): ``crossed_exit`` is
   ``mission-done``, ``left_hallway`` (hallway) and ``left_world`` (route) are ``left-world``, ``time_limit`` is ``time-limit`` and
   ``non_finite_state`` is ``simulation-broken``. A word that is not in the table is kept as

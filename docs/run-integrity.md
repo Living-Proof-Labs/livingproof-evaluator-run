@@ -50,17 +50,15 @@ The first three are the checks named on issue 6. `ci-publisher` is the check nam
 
 ### Plan conformance, termination, and recording
 
-These three checks were registered together at 1.0.0. Termination and plan-conformance are at 1.1.0, and recording is at 1.2.0. Termination never allows `simulation-broken`; plan-conformance and recording 1.1.0 require `not_checked` (the denominator rule itself did not change for them); recording 1.2.0 adds `recording-over-limit`. Version 1.0.0 of each stays valid, and recording 1.1.0 stays valid. They are the contract for the evaluator implementation that builds them next. The contract carries the rule, the evidence, and the finding categories. Reading a trial file or an MCAP recording belongs to the implementation, which puts what it read into `evidence.<check id>`.
+These three checks were registered together at 1.0.0. Termination is at 1.1.0, and recording and plan-conformance are at 1.2.0. Termination never allows `simulation-broken`; recording 1.1.0 requires `not_checked` (the denominator rule itself did not change); recording 1.2.0 adds `recording-over-limit`. Version 1.0.0 of termination and recording stays valid, and recording 1.1.0 stays valid. plan-conformance offers only 1.2.0. They are the contract for the evaluator implementation that builds them next. The contract carries the rule, the evidence, and the finding categories. Reading a trial file or an MCAP recording belongs to the implementation, which puts what it read into `evidence.<check id>`.
 
-**`plan-conformance`.** From 1.2.0 the evidence is the plan's command speed and the lock's command speed when the manifest embeds a lock block. The check does not read a trial count or `trials.results`.
+**`plan-conformance`.** The evidence is the plan's command speed and the lock's command speed when the manifest embeds a lock block. The check does not read a trial count.
 
 - The plan `command_speed` must equal the lock's, or the finding is `command-speed-mismatch`.
 - When the manifest has no lock block, or the plan or the lock records no command speed, that comparison is not made and is listed in `not_checked` as `lock-command-speed`. With nothing compared, the check is not applicable.
 - A run whose preconditions are unmet runs no trials, and `evidence['plan-conformance'].preconditions.met` is `false`. The check is then not applicable, not an error.
 - The findings carry no trial id. A missing or hash-mismatched trial file stays a `completeness` finding, so this check never repeats one.
 - `percentage` is 100 when the command speeds agree and 0 when they do not.
-
-Versions 1.0.0 and 1.1.0 stay valid. They compared trial counts and `trials/trial-NN.json` paths. The current check does not.
 
 **`termination`.** The evidence is `allowed_stop_reasons`, which the plan declares, and for each trial the stop reason it records and the stop reason the manifest copies.
 
@@ -140,15 +138,15 @@ An item has `reason` and exactly one of `subject` (a check whose subjects are na
 | `recording` | Yes. Only recordings completeness reports as present are judged. | Trials with `not-present` or `not-recorded`. |
 | `completeness` | Not a denominator question: the named trial is the subject. | Nothing. See below for when it applies. |
 
-The denominator rule itself needed no change for plan-conformance, termination and recording: their 1.0.0 rule already counted only what they judged. plan-conformance and recording move to 1.1.0 because `not_checked` is now required on them, and termination because of `simulation-broken`.
+The denominator rule itself needed no change for termination and recording: their 1.0.0 rule already counted only what they judged. Recording moves to 1.1.0 because `not_checked` is now required on it, and termination because of `simulation-broken`. plan-conformance is 1.2.0 only: it compares command speed, and `not_checked` is required.
 
 The schema enforces two of the pins rules: a pins check that is not applicable lists all five subjects, and an applicable one does not. The other rules are rule-level, which means the reference rules and the tests check them and the schema does not: a subject is never both a finding and not checked, a subject is listed once, and the percentage equals the rule's value.
 
 **Versions and migration.** The change is additive for results that exist.
 
-- `pins` 1.1.0 changes the denominator and requires `not_checked`. `plan-conformance` 1.1.0 and `recording` 1.1.0 require `not_checked` and change nothing else about the percentage. A run that records all five pins on both sides reads the same percentage under 1.0.0 and 1.1.0. The two differ only when a subject is not checked, which 1.0.0 could not express because the request required all five pins. The request no longer requires them: any of the five may be left out of the manifest or the lock.
-- The registry lists `previous_versions` for a check, and a result at one of them validates against the same schema. 1.0.0 results of `pins`, `completeness`, `termination`, `plan-conformance` and `recording` stay valid, and a result must not carry `not_checked` at 1.0.0. The 1.0.0 examples are kept as they were published; the 1.1.0 readings have their own examples.
-- A producer moves to `pins`, `plan-conformance` or `recording` 1.1.0 by setting the version and reporting `not_checked`. For `recording` it also stops judging a file with no valid footer and leaves it to `completeness`. A consumer that ignores unknown fields reads a 1.1.0 result and sees only a different percentage.
+- `pins` 1.1.0 changes the denominator and requires `not_checked`. `recording` 1.1.0 requires `not_checked` and changes nothing else about the percentage. A run that records all five pins on both sides reads the same percentage under 1.0.0 and 1.1.0. The two differ only when a subject is not checked, which 1.0.0 could not express because the request required all five pins. The request no longer requires them: any of the five may be left out of the manifest or the lock.
+- The registry lists `previous_versions` for a check whose earlier results stay valid, and a result at one of them validates against the same schema. 1.0.0 results of `pins`, `completeness`, `termination` and `recording` stay valid, and a result must not carry `not_checked` at 1.0.0. `plan-conformance` lists no `previous_versions`: a result at 1.0.0 or 1.1.0 is not accepted. The 1.0.0 examples of the checks that still accept them are kept as they were published; the 1.1.0 readings have their own examples.
+- A producer moves to `pins` or `recording` 1.1.0 by setting the version and reporting `not_checked`. For `recording` it also stops judging a file with no valid footer and leaves it to `completeness`. A consumer that ignores unknown fields reads a 1.1.0 result and sees only a different percentage. A producer moves to `plan-conformance` 1.2.0 by setting the version, comparing command speed only, and reporting `not_checked`.
 - A producer moves to `recording` 1.2.0 by setting the version and reporting `recording-over-limit` for a present recording the reader refused at a decompression cap, instead of classifying that file as truncated. 1.0.0 and 1.1.0 results stay valid.
 
 **Completeness follows plan-conformance (completeness 1.1.0).** A run whose preconditions are unmet runs no trials. Under 1.0.0 `completeness` still judged it, so every planned trial was a `missing-trial`, Run Integrity read ERROR, and the verifier grades that run UNSUPPORTED. From 1.1.0 `completeness` is not applicable when `evidence['plan-conformance'].preconditions.met` is `false`, which is the same condition that makes `plan-conformance` not applicable. When the preconditions are met, or the evidence says nothing, it judges as before. `examples/integrity/completeness-preconditions-unmet/` is this case: both checks are not applicable, nothing is wrong with a trial that never ran, and the run reads COMPLETED and 100 at result format 1.1.0 and earlier. That reading means no applicable check failed. It does not mean the run was trustworthy. From result format 1.2.0 the same run reads `INCONCLUSIVE` with no percentage (`examples/integrity/all-not-applicable/`).
@@ -244,10 +242,10 @@ Integrity fixtures, example data unless noted:
 - `examples/integrity/same-input-agreement/robot-variation/` is example data for different recordings with `robot_determinism` set to `non-deterministic`. The percentage stays 100.
 - `examples/integrity/same-input-agreement/undeclared/` is example data for a simulation that omits `robot_determinism`.
 - `examples/integrity/plan-conformance/conformant/` is example data in which the plan, the trials, and the lock agree.
-- `examples/integrity/plan-conformance/findings/` is example data that triggers every plan-conformance category. Two of its 10 subjects are clean (the number of `trials.results` entries, and index 1), so the percentage is 20.
+- `examples/integrity/plan-conformance/findings/` is example data for `plan-conformance` 1.2.0. The command speeds differ, so the only finding is `command-speed-mismatch` and the percentage is 0.
 - `examples/integrity/plan-conformance/preconditions-unmet/` is example data for a run that ran no trials. The check is not applicable.
-- `examples/integrity/plan-conformance/no-lock/` is example data for `plan-conformance` 1.1.0 with no lock block. The lock comparisons are listed in `not_checked`.
-- `examples/integrity/plan-conformance/lock-checked/` is example data for `plan-conformance` 1.1.0 where every comparison was made. `not_checked` is empty.
+- `examples/integrity/plan-conformance/no-lock/` is example data for `plan-conformance` 1.2.0 with no lock block. The command speed is not compared, so the check is not applicable and `not_checked` lists `lock-command-speed`.
+- `examples/integrity/plan-conformance/lock-checked/` is example data for `plan-conformance` 1.2.0 where the command speed was compared. `not_checked` is empty.
 - `examples/integrity/termination/clean/` is example data in which every allowed stop reason is clean.
 - `examples/integrity/termination/findings/` is example data that triggers every termination category.
 - `examples/integrity/termination/simulation-broken/` is example data for `termination` 1.1.0: the plan lists `simulation-broken`, a trial records it, and it is a finding.

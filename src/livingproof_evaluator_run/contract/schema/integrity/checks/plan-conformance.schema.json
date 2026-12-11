@@ -2,17 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/plan-conformance.schema.json",
   "title": "plan-conformance 1.2.0",
-  "description": "The plan command_speed matches the lock's. From 1.2.0 this check does not compare a trial count and does not read trials.results or trials/trial-NN.json paths. A run whose preconditions are unmet runs no trials, and the check is not applicable. A missing or hash-mismatched trial file stays a completeness finding, so a finding here carries no trial id. When the command speed cannot be compared, the check is not applicable and not_checked lists lock-command-speed with reason not-declared. percentage is 100 when the speeds agree and 0 when they do not. Versions 1.0.0 and 1.1.0 stay valid and still compared trial counts and numbered trial paths; 1.1.0 requires not_checked and may list lock-trial-count. Version 1.0.0 has no not_checked. Evidence for this check is evidence['plan-conformance'].",
+  "description": "The plan command_speed matches the lock's. This check compares command speed only. It does not compare a trial count and does not read a numbered trial path. A run whose preconditions are unmet runs no trials, and the check is not applicable. A missing or hash-mismatched trial file stays a completeness finding, so a finding here carries no trial id. When the command speed cannot be compared, the check is not applicable and not_checked lists lock-command-speed with reason not-declared. percentage is 100 when the speeds agree and 0 when they do not. Only version 1.2.0 is offered, and not_checked is required. Evidence for this check is evidence['plan-conformance'].",
   "$defs": {
     "plan": {
       "type": "object",
       "unevaluatedProperties": false,
       "properties": {
-        "trial_count": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "Ignored from 1.2.0. Versions 1.0.0 and 1.1.0 compared it."
-        },
         "command_speed": {"type": "number", "exclusiveMinimum": 0}
       }
     },
@@ -33,26 +28,6 @@
           }
         },
         "plan": {"$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/plan-conformance.schema.json#/$defs/plan"},
-        "trials": {
-          "type": "object",
-          "unevaluatedProperties": false,
-          "description": "Ignored from 1.2.0. Versions 1.0.0 and 1.1.0 compared count and results.",
-          "properties": {
-            "count": {"type": "integer", "minimum": 0},
-            "results": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "unevaluatedProperties": false,
-                "required": ["index", "path"],
-                "properties": {
-                  "index": {"type": "integer"},
-                  "path": {"type": "string", "minLength": 1}
-                }
-              }
-            }
-          }
-        },
         "lock": {
           "type": "object",
           "unevaluatedProperties": false,
@@ -67,43 +42,18 @@
   "allOf": [
     {
       "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/result.schema.json#/$defs/check"
-    },
-    {
-      "if": {
-        "properties": {"version": {"const": "1.2.0"}},
-        "required": ["version"]
-      },
-      "then": {
-        "properties": {
-          "findings": {
-            "items": {
-              "properties": {"category": {"enum": ["command-speed-mismatch"]}}
-            }
-          },
-          "not_checked": {
-            "items": {
-              "properties": {"subject": {"enum": ["lock-command-speed"]}}
-            }
-          }
-        }
-      }
     }
   ],
   "unevaluatedProperties": false,
-  "if": {
-    "properties": {"version": {"const": "1.0.0"}},
-    "required": ["version"]
-  },
-  "then": {"properties": {"not_checked": false}},
-  "else": {"required": ["not_checked"]},
+  "required": ["not_checked"],
   "properties": {
     "id": {"const": "plan-conformance"},
-    "version": {"enum": ["1.0.0", "1.1.0", "1.2.0"]},
+    "version": {"enum": ["1.2.0"]},
     "not_checked": {
       "items": {
         "required": ["subject"],
         "properties": {
-          "subject": {"enum": ["lock-trial-count", "lock-command-speed"]},
+          "subject": {"enum": ["lock-command-speed"]},
           "reason": {"const": "not-declared"},
           "trial_id": false
         }
@@ -112,16 +62,7 @@
     "findings": {
       "items": {
         "properties": {
-          "category": {
-            "enum": [
-              "trial-count-mismatch",
-              "command-speed-mismatch",
-              "index-missing",
-              "index-duplicate",
-              "index-out-of-range",
-              "path-mismatch"
-            ]
-          },
+          "category": {"enum": ["command-speed-mismatch"]},
           "classification": {"const": "test_system"},
           "trial_id": false,
           "trial_ids": false,

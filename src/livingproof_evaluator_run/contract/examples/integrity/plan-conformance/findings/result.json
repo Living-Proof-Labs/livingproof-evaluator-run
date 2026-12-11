@@ -41,7 +41,7 @@
       "test_system_status": "ERROR",
       "conclusion": "INCONCLUSIVE",
       "success": false,
-      "percentage": 20.0
+      "percentage": 0.0
     },
     "trials": [
       {
@@ -78,52 +78,18 @@
     "checks": [
       {
         "id": "plan-conformance",
-        "version": "1.0.0",
+        "version": "1.2.0",
         "applicable": true,
         "success": false,
-        "percentage": 20.0,
+        "percentage": 0.0,
         "findings": [
-          {
-            "category": "trial-count-mismatch",
-            "classification": "test_system",
-            "summary": "The plan has 5 trials and trials.count is 6."
-          },
-          {
-            "category": "trial-count-mismatch",
-            "classification": "test_system",
-            "summary": "The plan has 5 trials and the lock's plan trial count is 4."
-          },
           {
             "category": "command-speed-mismatch",
             "classification": "test_system",
             "summary": "The plan's command_speed is 1.0 and the lock's is 2.0."
-          },
-          {
-            "category": "index-duplicate",
-            "classification": "test_system",
-            "summary": "2 trials.results entries have index 2."
-          },
-          {
-            "category": "index-missing",
-            "classification": "test_system",
-            "summary": "No trials.results entry has index 3."
-          },
-          {
-            "category": "path-mismatch",
-            "classification": "test_system",
-            "summary": "The entry for index 4 has path trials/trial-03.json, not trials/trial-04.json."
-          },
-          {
-            "category": "index-missing",
-            "classification": "test_system",
-            "summary": "No trials.results entry has index 5."
-          },
-          {
-            "category": "index-out-of-range",
-            "classification": "test_system",
-            "summary": "A trials.results entry has index 7, outside 1 to 5."
           }
-        ]
+        ],
+        "not_checked": []
       }
     ]
   }

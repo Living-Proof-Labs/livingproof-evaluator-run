@@ -117,9 +117,9 @@ with `"met": false` (and no `"required": false`). `plan-conformance` is **not ap
 (`applicable: false`, no percentage), not an error and not a pass. `completeness` follows the
 same condition and does not report the named trial as missing.
 
-At 1.2.0 the check says what it left out in `not_checked` (required; empty when the speed was
+The check says what it left out in `not_checked` (required; empty when the speed was
 compared). With no command speed to compare, `lock-command-speed` is listed with the reason
-`not-declared`. Versions 1.0.0 and 1.1.0 stay valid and compared trial counts.
+`not-declared`. Only version 1.2.0 is offered.
 
 On an evaluator request the evidence is `integrity.evidence["plan-conformance"]`, as the
 contract defines it. A request without it reports the check as not applicable. The check

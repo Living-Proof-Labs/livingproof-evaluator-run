@@ -45,7 +45,7 @@ Where the evidence comes from:
 * the gap limit and the channels are ``plan.recording.max_gap_seconds`` and
   ``plan.recording.required_channels`` in the manifest, else the same keys in the embedded
   lock's plan. Nothing declares them today, so a manifest is not judged until something does;
-* each trial's observation digest is ``trials.results[].sha256`` in the manifest, which
+* the trial's observation digest is ``trial.sha256`` in the manifest, which
   ``media.json`` repeats as ``observation_sha256``.
 
 ``media.json`` lists a trial's recording. If the file is there and readable it is judged. If it is

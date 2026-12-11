@@ -74,7 +74,7 @@ def test_every_check_is_at_the_version_the_contract_registry_says() -> None:
         "1.1.0"
     }
     assert previous["recording"] == ["1.0.0", "1.1.0"]
-    assert previous["plan-conformance"] == ["1.0.0", "1.1.0"]
+    assert previous["plan-conformance"] == []
     assert all(
         previous[check] == ["1.0.0"]
         for check in OURS
