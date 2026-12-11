@@ -181,6 +181,55 @@ def test_a_result_outside_the_run_folder_is_refused(tmp_path: Path) -> None:
         proof.prove(run_json, VERSION)
 
 
+def test_an_extra_check_id_is_refused() -> None:
+    document = {
+        "integrity": {
+            "checks": [
+                {"id": n, "applicable": True, "success": True} for n in (*proof.CHECKS, "bogus")
+            ]
+        }
+    }
+    with pytest.raises(proof.ProofError, match="unexpected checks: bogus"):
+        proof._statuses(document)
+
+
+def test_a_result_that_is_a_symlink_is_refused(tmp_path: Path) -> None:
+    run_json = _run(tmp_path)
+    result = run_json.parent / RESULT
+    copy = run_json.parent / "copy.json"
+    copy.write_bytes(result.read_bytes())
+    result.unlink()
+    result.symlink_to(copy)
+    assert result.is_symlink()
+    with pytest.raises(proof.ProofError, match="is not a file in the run folder"):
+        proof.prove(run_json, VERSION)
+
+
+def test_two_run_integrity_entries_are_refused(tmp_path: Path) -> None:
+    run_json = _run(tmp_path)
+    run = json.loads(run_json.read_text(encoding="utf-8"))
+    run["evaluators"].append(dict(run["evaluators"][0]))
+    run_json.write_text(json.dumps(run), encoding="utf-8")
+    with pytest.raises(proof.ProofError, match="2 times"):
+        proof.prove(run_json, VERSION)
+
+
+def test_a_result_from_another_evaluator_is_refused(tmp_path: Path) -> None:
+    document = _result(tmp_path)
+    document["evaluator"]["id"] = "livingproof-other-evaluator"
+    with pytest.raises(proof.ProofError, match="is from livingproof-other-evaluator"):
+        proof.prove(_run(tmp_path, document), VERSION)
+
+
+def test_an_entry_with_no_artifacts_is_refused(tmp_path: Path) -> None:
+    run_json = _run(tmp_path)
+    run = json.loads(run_json.read_text(encoding="utf-8"))
+    run["evaluators"][0]["artifacts"] = []
+    run_json.write_text(json.dumps(run), encoding="utf-8")
+    with pytest.raises(proof.ProofError, match="wrote no result"):
+        proof.prove(run_json, VERSION)
+
+
 def test_the_command_exits_non_zero_on_a_refused_proof(tmp_path: Path) -> None:
     run_json = _run(tmp_path)
     ok = subprocess.run(
