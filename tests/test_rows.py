@@ -20,8 +20,8 @@ import json
 from pathlib import Path
 
 import pytest
-import test_completeness as base
 
+import test_completeness as base
 from livingproof_evaluator_run import evaluate, evaluate_evidence, rows
 
 # The package exports the function ``evaluate``; the module holds the writer the tests watch.

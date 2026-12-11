@@ -17,7 +17,7 @@ def test_candidate_and_release_use_the_same_immutable_builder():
     candidate = job("verify.yml", "package-candidate")
     release = job("verify.yml", "package-release")
     pins = [
-        re.findall(rf"^\s+-? ?uses: {PIN}(?:\s+#.*)?$", block, re.M)
+        re.findall(rf"^\s+-? ?uses: {PIN}(?:\s+#.*)?$", block, re.MULTILINE)
         for block in (candidate, release)
     ]
     assert len(pins[0]) == 1 and pins[0] == pins[1]

@@ -3,10 +3,10 @@
 import json
 import os
 import re
-from pathlib import Path
 import shutil
 import subprocess
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]

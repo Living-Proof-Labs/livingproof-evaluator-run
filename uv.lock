@@ -173,7 +173,7 @@ dev = [
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "livingproof-evaluator", specifier = ">=3.0.0" },
     { name = "pytest", specifier = ">=9.2.0" },
-    { name = "ruff", specifier = ">=0.14.2" },
+    { name = "ruff", specifier = ">=0.14.14" },
 ]
 docs = [{ name = "zensical", specifier = ">=0.0.73" }]
 

@@ -23,15 +23,6 @@ from livingproof_evaluator_run import (
     rows,
     termination,
 )
-from livingproof_evaluator_run.plain import (
-    DESCRIPTOR_LIMITS,
-    FINDING_LIMITS,
-    MAX_FINDINGS,
-    is_plain,
-    plain,
-    shown,
-)
-from livingproof_evaluator_run.trial import ended_in_error, has_known_outcome, named_trial
 from livingproof_evaluator_run.identity import (
     DESCRIPTOR_KIND,
     DISPLAY_NAME,
@@ -44,6 +35,15 @@ from livingproof_evaluator_run.identity import (
     TIER,
     package_version,
 )
+from livingproof_evaluator_run.plain import (
+    DESCRIPTOR_LIMITS,
+    FINDING_LIMITS,
+    MAX_FINDINGS,
+    is_plain,
+    plain,
+    shown,
+)
+from livingproof_evaluator_run.trial import ended_in_error, has_known_outcome, named_trial
 
 EVIDENCE_FORMAT = "livingproof-hallway-evidence/2.0.0"
 COMPLETENESS_SUCCESS = completeness.SUCCESS_COPY

@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from distribution_metadata import declared_dependencies, verify_metadata  # noqa: E402
+from distribution_metadata import declared_dependencies, verify_metadata
 
 
 def core_metadata(*requires: str) -> bytes:

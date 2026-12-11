@@ -16,8 +16,8 @@ import sys
 from pathlib import Path
 
 import pytest
-import test_completeness as base
 
+import test_completeness as base
 from livingproof_evaluator_run import evaluate_evidence
 
 EVIDENCE = base.FIXTURES.parent / "termination" / "good"
