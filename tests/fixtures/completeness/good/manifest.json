@@ -4,6 +4,7 @@
   "trial": {
     "name": "hallway",
     "path": "trials/hallway/trial.json",
-    "sha256": "194044176c46273cec194959506ec261292a38472df65efa0a1ef3cd3e8b7064"
+    "sha256": "194044176c46273cec194959506ec261292a38472df65efa0a1ef3cd3e8b7064",
+    "outcome": "PASS"
   }
 }

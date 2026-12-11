@@ -18,6 +18,17 @@ from __future__ import annotations
 MISSING_NAME = "The evidence manifest has no trial name."
 # trial.outcome when the trial could not run as planned. A test-system status, never a grade.
 ERROR = "ERROR"
+# Every trial.outcome livingproof-verifier 13 writes. Nothing else is accepted, in any case.
+OUTCOMES = ("PASS", "FAIL", ERROR)
+
+
+def has_known_outcome(trial: dict | None) -> bool:
+    """True when the named trial's ``outcome`` is exactly ``PASS``, ``FAIL`` or ``ERROR``.
+
+    An absent, unknown or differently cased outcome says nothing about how the trial ran, so
+    Run Integrity must not read it as ``PASS``: it is a completeness finding (fail closed).
+    """
+    return trial is not None and trial.get("outcome") in OUTCOMES
 
 
 def ended_in_error(trial: dict | None) -> bool:

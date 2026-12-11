@@ -29,8 +29,9 @@ from livingproof_evaluator_run.plain import (
     MAX_FINDINGS,
     is_plain,
     plain,
+    shown,
 )
-from livingproof_evaluator_run.trial import ended_in_error, named_trial
+from livingproof_evaluator_run.trial import ended_in_error, has_known_outcome, named_trial
 from livingproof_evaluator_run.identity import (
     DESCRIPTOR_KIND,
     DISPLAY_NAME,
@@ -112,6 +113,25 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
                 "ended-by-crash",
                 trial["name"],
                 f"Trial {trial['name']} did not run as planned: its outcome is ERROR.",
+            )
+        )
+        trials.append(_trial_status(trial["name"], ok=False))
+    elif not has_known_outcome(trial):
+        # An absent, unknown or lowercase trial.outcome does not say the trial ran as planned, so
+        # it is not read as PASS. The contract's completeness categories are a closed list; the
+        # manifest's record of the trial is unusable, which is missing-observations (as for a
+        # digest mismatch). It is the trial's one finding and termination does not judge it.
+        recorded_outcome = trial.get("outcome")
+        what = (
+            "no outcome"
+            if recorded_outcome in (None, "")
+            else f"the outcome {_shown(recorded_outcome)}"
+        )
+        findings.append(
+            _finding(
+                "missing-observations",
+                trial["name"],
+                f"Trial {trial['name']} records {what}, not PASS, FAIL or ERROR.",
             )
         )
         trials.append(_trial_status(trial["name"], ok=False))
@@ -291,6 +311,12 @@ def _input(role: str, path: Path, uri: str | None = None) -> dict:
 
 
 _finding = completeness.finding
+
+
+def _shown(value: object) -> str:
+    """A recorded value as short plain text for a summary (JSON for anything but a string)."""
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    return shown(text)
 
 
 # A manifest with no trial name still needs one trials entry. This is not a planned index.

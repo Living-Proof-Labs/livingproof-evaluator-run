@@ -876,7 +876,7 @@ def _real_outcome(media: Path, gap: object):
             "name": "hallway",
             "path": "trials/hallway/trial.json",
             "sha256": observation,
-            "outcome": "crossed_exit",
+            "outcome": "PASS",
         },
     }
     return module().from_evidence(manifest, media, manifest["trial"])

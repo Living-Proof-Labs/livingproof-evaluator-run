@@ -365,7 +365,7 @@ def test_an_end_outside_the_vocabulary_is_unknown(tmp_path: Path) -> None:
 
 
 def test_a_missing_end_is_a_missing_stop_reason(tmp_path: Path) -> None:
-    document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, None, outcome=None))
+    document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, None))
     assert [(i["category"], i["trial_id"], i["summary"]) for i in check["findings"]] == [
         ("missing-stop-reason", "hallway", "The trial records no stop reason.")
     ]
@@ -381,7 +381,7 @@ def test_the_stop_reason_is_the_trial_files_end_not_the_outcome(tmp_path: Path) 
     _conforming_error(document)
 
 
-@pytest.mark.parametrize("outcome", ["PASS", "FAIL", "time_limit", None])
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
 def test_the_outcome_is_never_compared_with_end(outcome: object, tmp_path: Path) -> None:
     _, check = _doctored(tmp_path, lambda f: _set_end(f, 1, "crossed_exit", outcome=outcome))
     assert check["findings"] == []
@@ -439,7 +439,7 @@ def test_an_unknown_end_counts_once(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("bad", [5, True, 1.5, ["crossed_exit"], {"a": 1}, ""])
 def test_an_end_that_is_not_text_is_not_a_clean_ending(bad: object, tmp_path: Path) -> None:
-    document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, bad, outcome=None))
+    document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, bad))
     assert check["success"] is False
     assert _categories(check) == (["missing-stop-reason"] if bad == "" else ["unknown-stop-reason"])
     _conforming_error(document)
@@ -562,7 +562,7 @@ def test_the_evidence_path_has_no_referrals(tmp_path: Path) -> None:
 
 def test_text_copied_from_evidence_is_shown_escaped(tmp_path: Path) -> None:
     hostile = "<b>end</b>\n" + "x" * 300
-    document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, hostile, outcome=None))
+    document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, hostile))
     assert _categories(check) == ["unknown-stop-reason"]
     assert "<" not in check["findings"][0]["summary"]
     assert "\n" not in check["findings"][0]["summary"]

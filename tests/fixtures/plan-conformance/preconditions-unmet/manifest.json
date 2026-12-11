@@ -22,6 +22,7 @@
   ],
   "trial": {
     "name": "hallway",
-    "path": "trials/hallway/trial.json"
+    "path": "trials/hallway/trial.json",
+    "outcome": "PASS"
   }
 }

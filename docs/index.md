@@ -168,7 +168,12 @@ grade is `run.json` `verdict`, which Run Integrity does not read. So `PASS` with
 judged like any other trial, on its `end`. `ERROR` is the trial not running as planned:
 `completeness` reports it once as `ended-by-crash` (with no other finding for the trial), and
 `termination` refers it there and is not applicable, with the note "The trial did not run as
-planned (outcome ERROR)." `FAIL` and `PASS` are judged on `end`. The verifier runs no evaluator
+planned (outcome ERROR)." `FAIL` and `PASS` are judged on `end`. Only exactly `PASS`, `FAIL` and
+`ERROR` are accepted: an absent, unknown (for example `time_limit`) or differently cased (`pass`)
+outcome does not say the trial ran, so it is not read as `PASS`. It is the trial's one
+`completeness` finding, `missing-observations` ("Trial <name> records the outcome <value>, not
+PASS, FAIL or ERROR."; the contract's completeness categories are a closed list), the run is
+ERROR, the command exits 0, and `termination` does not judge the trial. The verifier runs no evaluator
 for a `FAIL` or `ERROR` trial today, so in a verifier run Run Integrity sees `PASS`.
 
 **What it cannot see:** apart from `outcome` `ERROR`, an evidence manifest records no timeout,
