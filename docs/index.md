@@ -267,6 +267,10 @@ for a malformed request. A known version with a sound body and no declared gap l
 applicable, not refused. A media directory with no `media.json` at all is also not applicable, as
 it was. At recording 1.0.0, which predates this rule, a broken `media.json` stays not applicable.
 
+An evidence manifest with no integer `plan.trials.count` or `trials.count` has no planned trial
+to judge, so it is refused the same way: exit 2, `livingproof-evaluator-run: evidence manifest has
+no plan.trials.count or trials.count; no result written` on stderr, and no result.
+
 With nothing judged, or no media, the check is not applicable: it reports no percentage and no
 `limits`, and `not_checked` is empty. A run with no media passes as it did before this check, and
 its card carries no note about it. A run with media but no usable gap limit is also not

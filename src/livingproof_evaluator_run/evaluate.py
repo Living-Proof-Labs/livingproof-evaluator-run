@@ -72,7 +72,13 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
     """
     manifest_path = Path(manifest_path)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    planned = _planned_count(manifest)
+    try:
+        planned = _planned_count(manifest)
+    except ValueError as exc:
+        # No planned trial count (a verifier run without a simulator records the configured
+        # manifest as it is): there is nothing to judge, so refuse as for broken media.
+        print(f"livingproof-evaluator-run: {exc}; no result written", file=sys.stderr)
+        return 2
     if planned <= 0:
         return 2
     results = _results_by_index(manifest)
