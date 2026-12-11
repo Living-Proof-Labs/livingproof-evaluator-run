@@ -51,10 +51,6 @@ def _schemas():
             return Resource.from_contents(load(uri), default_specification=DRAFT202012)
         if not uri.startswith(SCHEMA_ID):
             raise Unretrievable(uri)
-        # The locked generic envelope still $refs its old integrity ids: an open object here,
-        # as livingproof-evaluator#185 makes it. The payload is validated against ours.
-        if uri.startswith(SCHEMA_ID + "integrity/"):
-            return Resource.from_contents({"type": "object"}, default_specification=DRAFT202012)
         return Resource.from_contents(
             load(uri[len(SCHEMA_ID) :]), default_specification=DRAFT202012
         )
