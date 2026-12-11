@@ -37,6 +37,8 @@ def _write_run(root: Path, document: dict, *, version: str | None = None) -> Pat
         "id": "01a264cb-b948-71bf-94b0-1483bb9ecc91",
         "trial": {"name": TRIAL},
         "verdict": "INCONCLUSIVE",
+        "started_at": "2026-12-11T00:00:00Z",
+        "provenance": {},
         "evaluators": [
             {
                 "id": "livingproof-run-integrity",
@@ -162,6 +164,15 @@ def test_a_tampered_result_is_refused(tmp_path: Path) -> None:
         proof.prove(run_json, VERSION)
 
 
+def test_a_run_json_that_breaks_the_run_contract_is_refused(tmp_path: Path) -> None:
+    run_json = _run(tmp_path)
+    run = json.loads(run_json.read_text(encoding="utf-8"))
+    del run["started_at"]
+    run_json.write_text(json.dumps(run), encoding="utf-8")
+    with pytest.raises(proof.ProofError, match="does not conform.*started_at"):
+        proof.prove(run_json, VERSION)
+
+
 def test_a_run_without_run_integrity_is_refused(tmp_path: Path) -> None:
     run_json = _run(tmp_path)
     run = json.loads(run_json.read_text(encoding="utf-8"))
@@ -177,7 +188,7 @@ def test_a_result_outside_the_run_folder_is_refused(tmp_path: Path) -> None:
     run["evaluators"][0]["artifacts"] = ["../result.json"]
     run["artifacts"][0]["path"] = "../result.json"
     run_json.write_text(json.dumps(run), encoding="utf-8")
-    with pytest.raises(proof.ProofError, match="leaves the run folder"):
+    with pytest.raises(proof.ProofError, match=r"does not conform.*artifacts/0/path"):
         proof.prove(run_json, VERSION)
 
 
@@ -201,7 +212,7 @@ def test_a_result_that_is_a_symlink_is_refused(tmp_path: Path) -> None:
     result.unlink()
     result.symlink_to(copy)
     assert result.is_symlink()
-    with pytest.raises(proof.ProofError, match="is not a file in the run folder"):
+    with pytest.raises(proof.ProofError, match="does not conform.*is a symlink"):
         proof.prove(run_json, VERSION)
 
 
