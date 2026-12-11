@@ -25,7 +25,7 @@ dev = [
     # integrity payload to this package; 2.0.1 rejects our own results.
     "livingproof-evaluator>=3.0.0",
     "pytest>=9.2.0",
-    "ruff>=0.14.2",
+    "ruff>=0.14.14",
 ]
 docs = [
     "zensical>=0.0.73",
