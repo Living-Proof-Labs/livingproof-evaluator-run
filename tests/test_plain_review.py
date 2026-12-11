@@ -12,11 +12,11 @@ import re
 from pathlib import Path
 
 import pytest
-import test_completeness as base
-from test_pins import _check, _copy, _edit
 
+import test_completeness as base
 from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run.plain import VALUE_LIMIT, is_plain, shown
+from test_pins import _check, _copy, _edit
 
 EXAMPLES = base.EXAMPLES_ROOT
 

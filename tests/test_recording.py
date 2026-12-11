@@ -31,9 +31,9 @@ import shutil
 from pathlib import Path
 
 import pytest
+
 import recordings as rec
 import test_completeness as base
-
 from livingproof_evaluator_run import evaluate, evaluate_evidence
 from livingproof_evaluator_run.__main__ import main
 
@@ -1048,7 +1048,7 @@ def _random_request(rng: random.Random) -> dict:
     limit = rng.choice([0.05, 0.1, 0.5, 1, 2.5])
     required = rng.sample(["/base_pose", "/joint_states", "/contacts"], rng.randint(1, 3))
     topics = ["/base_pose", "/joint_states", "/contacts", "/extra"]
-    sha = lambda: rng.choice(["a" * 64, "b" * 64])  # noqa: E731
+    sha = lambda: rng.choice(["a" * 64, "b" * 64])
     trials, entries = [], []
     for i in range(n):
         trial_id = f"t{i}"

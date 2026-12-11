@@ -12,7 +12,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import test_completeness as base
-
 from livingproof_evaluator_run import evaluate_evidence
 
 ROOT = Path(__file__).resolve().parents[1]

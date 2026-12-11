@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 import pytest
+
 import test_completeness as base
 
 SRC = Path(__file__).resolve().parents[1] / "src"

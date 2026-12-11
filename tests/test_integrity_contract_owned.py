@@ -21,7 +21,6 @@ from importlib.resources import files
 from pathlib import Path
 
 import contract_validation
-
 from livingproof_evaluator_run.contract import EXAMPLES_ROOT, SCHEMA_ROOT, integrity_rules
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,13 +91,16 @@ def test_integrity_tests_pass_without_the_evaluators_integrity_shapes(tmp_path: 
         [
             sys.executable,
             "-c",
-            "import livingproof_evaluator_schema as m; print(m.__file__);"
-            "assert not (m.SCHEMA_ROOT / 'integrity').is_dir()",
+            (
+                "import livingproof_evaluator_schema as m; print(m.__file__);"
+                "assert not (m.SCHEMA_ROOT / 'integrity').is_dir()"
+            ),
         ],
         cwd=ROOT,
         env=env,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert shadow.returncode == 0, shadow.stderr
     assert shadow.stdout.startswith(str(site))
@@ -108,6 +110,7 @@ def test_integrity_tests_pass_without_the_evaluators_integrity_shapes(tmp_path: 
         env=env,
         capture_output=True,
         text=True,
+        check=False,
     )
     assert done.returncode == 0, done.stdout[-4000:] + done.stderr[-2000:]
 

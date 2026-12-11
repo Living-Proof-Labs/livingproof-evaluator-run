@@ -16,7 +16,6 @@ from pathlib import Path
 from typing import Any
 
 import contract_validation
-
 from livingproof_evaluator_run import rows
 from livingproof_evaluator_run.contract import EXAMPLES_ROOT as _PACKAGE_EXAMPLES
 

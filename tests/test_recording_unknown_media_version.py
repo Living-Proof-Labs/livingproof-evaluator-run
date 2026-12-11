@@ -10,12 +10,13 @@ from __future__ import annotations
 import json
 
 import pytest
+
 import recordings as rec
-from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run import recording
+from livingproof_evaluator_run.__main__ import main
 from livingproof_evaluator_run.evaluate import evaluate_evidence
 from livingproof_evaluator_run.trial import named_trial
-from test_recording import _check, _categories, _evidence, _media, _run
+from test_recording import _categories, _check, _evidence, _media, _run
 
 PREFIX = "livingproof-hallway-media/"
 
@@ -34,7 +35,7 @@ def test_an_unknown_minor_version_fails_and_names_it(version, tmp_path):
     assert check["applicable"] is True and check["success"] is False
     assert _categories(check) == ["media-file-mismatch"]
     assert all(version in f["summary"] for f in check["findings"])
-    assert {f["trial_id"] for f in check["findings"]} == {"hallway", "hallway", "hallway"}
+    assert {f["trial_id"] for f in check["findings"]} == {"hallway"}
     assert check["percentage"] == 0
 
 
