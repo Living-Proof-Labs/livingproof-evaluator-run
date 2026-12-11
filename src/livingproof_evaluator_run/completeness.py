@@ -1,36 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""completeness 1.1.0: every planned trial has a recording and observations, and ended on its own.
+"""completeness 1.1.0: the named trial has a recording and observations, and ended on its own.
 
 The contract (this package's ``contract/schema/integrity/checks/completeness.schema.json`` and
-``docs/run-integrity.md``, v1.2.0) fixes the rule. A planned trial with no evidence is
+``docs/run-integrity.md``, v1.2.0) fixes the rule. On an evidence manifest the subject is the
+one trial named by ``trial.name``. A manifest with no ``trial`` or no non-empty ``trial.name``
+is ``missing-trial-name`` and carries no trial id. A named trial with no evidence file is
 ``missing-trial``. A trial whose termination is ``timeout`` or ``crash`` is ``ended-by-timeout`` or
 ``ended-by-crash`` and has no other finding: it is the one report of that ending. Otherwise the
 trial's recording and its observations are each missing, truncated or empty, or present, and the
 three that are not are ``missing-``, ``truncated-`` and ``empty-`` ``recording`` or
-``observations`` findings. ``percentage`` is 100 times the complete planned trials over the
-planned trials.
+``observations`` findings. ``percentage`` is 100 when the named trial is complete and 0 when it
+is not. On a request, the subjects are the trials the request names, and the percentage is 100
+times the complete ones over those trials.
 
 *The recording* is the one ``media.json`` lists for the trial on an evidence manifest (read with
 ``recording.read_media``), and ``recording.state`` on a request. A file with no valid footer is
 ``truncated``, and this check owns it: ``recording`` does not judge it and lists the trial as
 ``not-present``, so a truncation is reported once. A listed recording that is missing makes the run
-incomplete, so a run with one of three listed recordings missing is never COMPLETED and 100. A
+incomplete, so a named trial whose listed recording is missing is never COMPLETED and 100. A
 trial ``media.json`` does not list has no recording to read here.
 
 From 1.1.0 the check follows plan-conformance's applicability: when the run's preconditions were
-unmet it ran no trials, the check is not applicable and no planned trial is reported as missing.
+unmet it ran no trials, the check is not applicable and the named trial is not reported as missing.
 Version 1.0.0, which stays valid, is always applicable; ``version="1.0.0"`` selects that.
 """
 
 from __future__ import annotations
 
 from livingproof_evaluator_run import plan_conformance
+from livingproof_evaluator_run.trial import MISSING_NAME
 
 COMPLETENESS_ID = "completeness"
 COMPLETENESS_VERSION = "1.1.0"
 PREVIOUS_VERSIONS = ("1.0.0",)
-SUCCESS_COPY = "Every planned trial has its observation file."
+SUCCESS_COPY = "The trial has its observation file."
 
 # The category and the words for a recording or observations that is not present.
 _RECORDING = {
@@ -51,6 +55,15 @@ def finding(category: str, trial_id: str, summary: str) -> dict:
         "classification": "test_system",
         "summary": summary,
         "trial_id": trial_id,
+    }
+
+
+def missing_name_finding() -> dict:
+    """The manifest does not name its trial. The finding has no trial id to invent."""
+    return {
+        "category": "missing-trial-name",
+        "classification": "test_system",
+        "summary": MISSING_NAME,
     }
 
 

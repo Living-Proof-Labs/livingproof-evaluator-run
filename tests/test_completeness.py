@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -145,7 +146,7 @@ def test_mismatched_observation_digest_is_missing_observations(tmp_path: Path) -
     shutil.copytree(GOOD.parent, dest)
     manifest_path = dest / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["trials"]["results"][1]["sha256"] = "0" * 64
+    manifest["trial"]["sha256"] = "0" * 64
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
     out = tmp_path / "result.json"
     assert _evaluate(manifest_path, out) == 0
@@ -161,7 +162,7 @@ def test_cli_writes_the_good_fixture_result(tmp_path: Path) -> None:
 
     out = tmp_path / "result.json"
     done = subprocess.run(
-        ["python", "-m", "livingproof_evaluator_run", str(GOOD), "--out", str(out)],
+        [sys.executable, "-m", "livingproof_evaluator_run", str(GOOD), "--out", str(out)],
         check=False,
         capture_output=True,
         text=True,

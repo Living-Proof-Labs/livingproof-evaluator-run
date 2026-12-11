@@ -61,9 +61,6 @@
         }
       ],
       "plan": {
-        "trials": {
-          "count": 1
-        },
         "command_speed": 0.5,
         "recording": {
           "max_gap_seconds": 0.05
@@ -97,9 +94,6 @@
     "command_speed": 0.5,
     "recording": {
       "max_gap_seconds": 0.05
-    },
-    "trials": {
-      "count": 1
     }
   },
   "start": {
@@ -603,22 +597,10 @@
       "waist_yaw_link"
     ]
   },
-  "trials": {
-    "count": 1,
-    "results": [
-      {
-        "index": 1,
-        "path": "trials/trial-01.json",
-        "sha256": "16223272b2ddd3e13b4053e2b756a61b251c1c2ff2d858a6936efbefa4120a46",
-        "trajectory_sha256": "1ca1a400fa1619b80ca394e42fee86118cd25fbdbc917a71b2019825bfd5474a",
-        "outcome": "crossed_exit",
-        "wall_clock_s": 6.524
-      }
-    ],
-    "reproducibility": {
-      "compared": false,
-      "identical": null,
-      "finding": null
-    }
+  "trial": {
+    "name": "unitree-g1-stock-mujoco-hallway",
+    "path": "trials/unitree-g1-stock-mujoco-hallway/trial.json",
+    "sha256": "16223272b2ddd3e13b4053e2b756a61b251c1c2ff2d858a6936efbefa4120a46",
+    "outcome": "PASS"
   }
 }

@@ -65,8 +65,7 @@ def test_the_chunk_count_cap_is_inclusive(tmp_path: Path) -> None:
 def test_several_over_cap_files_each_get_exactly_one_over_limit_finding(tmp_path: Path) -> None:
     document, check = rt._doctored(tmp_path, edit=lambda i, p: _bomb(p) if i in (1, 3) else None)
     assert [(f["trial_id"], f["category"]) for f in check["findings"]] == [
-        ("trial-01", "recording-over-limit"),
-        ("trial-03", "recording-over-limit"),
+        ("hallway", "recording-over-limit"),
     ]
     assert not rt._completeness(document)
     assert check["not_checked"] == []
@@ -75,25 +74,19 @@ def test_several_over_cap_files_each_get_exactly_one_over_limit_finding(tmp_path
 
 def test_every_trial_over_cap_is_still_present_and_fails_closed(tmp_path: Path) -> None:
     document, check = rt._doctored(tmp_path, edit=lambda i, p: _bomb(p))
-    assert rt._categories(check) == ["recording-over-limit"] * 3
+    assert rt._categories(check) == ["recording-over-limit"]
     assert check["success"] is False
     assert not rt._completeness(document)
     rt._conforming_error(document)
 
 
 def test_an_over_cap_file_next_to_a_truncated_one_keeps_both_findings(tmp_path: Path) -> None:
-    def edit(index: int, path: Path) -> None:
-        if index == 1:
-            rec.truncate(path)
-        elif index == 3:
-            _bomb(path)
-
-    document, check = rt._doctored(tmp_path, edit=edit)
-    assert rt._completeness(document) == {"trial-01": "truncated-recording"}
+    """One trial has one recording. An over-cap file is judged; truncation is completeness's."""
+    document, check = rt._doctored(tmp_path, edit=lambda i, p: _bomb(p) if i == 3 else None)
+    assert rt._completeness(document) == {}
     assert [(f["trial_id"], f["category"]) for f in check["findings"]] == [
-        ("trial-03", "recording-over-limit")
+        ("hallway", "recording-over-limit")
     ]
-    assert ("trial-01", "not-present") in rt._not_checked(check)
     assert rt.base._validate(document) == []
 
 
@@ -103,7 +96,7 @@ def test_an_over_cap_file_next_to_a_missing_channel_one_keeps_both_findings(tmp_
         tmp_path, channels=only_pose, edit=lambda i, p: _bomb(p) if i == 3 else None
     )
     found = {(f["trial_id"], f["category"]) for f in check["findings"]}
-    assert found == {("trial-01", "missing-channel"), ("trial-03", "recording-over-limit")}
+    assert found == {("hallway", "recording-over-limit")}
     assert not rt._completeness(document)
     assert rt.base._validate(document) == []
 
@@ -114,14 +107,13 @@ def _from_evidence_at(version: str, tmp_path: Path):
     folder = rt._evidence(tmp_path, channels=["/base_pose", "/joint_states"])
     media = rt._media(tmp_path, folder, edit=lambda i, p: _bomb(p) if i == 3 else None)
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    results = {row["index"]: row for row in manifest["trials"]["results"]}
-    return rt.module().from_evidence(manifest, media, 3, results, version)
+    return rt.module().from_evidence(manifest, media, manifest["trial"], version)
 
 
 def test_1_0_0_selection_still_reports_an_over_cap_file_as_mcap_incomplete(tmp_path: Path) -> None:
     outcome = _from_evidence_at("1.0.0", tmp_path)
     assert [(f["trial_id"], f["category"]) for f in outcome.findings] == [
-        ("trial-03", "mcap-incomplete")
+        ("hallway", "mcap-incomplete")
     ]
     assert outcome.not_checked is None
 
@@ -131,14 +123,14 @@ def test_1_1_0_selection_does_not_judge_an_over_cap_file_and_adds_no_finding(
 ) -> None:
     outcome = _from_evidence_at("1.1.0", tmp_path)
     assert outcome.findings == []
-    assert [i["trial_id"] for i in outcome.not_checked] == ["trial-03"]
+    assert [i["trial_id"] for i in outcome.not_checked] == ["hallway"]
 
 
 def test_1_1_0_selection_keeps_not_present_as_the_reason_for_an_over_cap_file(
     tmp_path: Path,
 ) -> None:
     outcome = _from_evidence_at("1.1.0", tmp_path)
-    assert outcome.not_checked == [{"trial_id": "trial-03", "reason": "not-present"}]
+    assert outcome.not_checked == [{"trial_id": "hallway", "reason": "not-present"}]
 
 
 def test_an_over_cap_file_with_no_gap_limit_is_not_reported_by_recording(tmp_path: Path) -> None:

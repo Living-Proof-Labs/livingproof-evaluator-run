@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
-"""Evaluate completeness, pins, plan-conformance, termination and recording (all 1.1.0)."""
+"""Evaluate completeness, pins, plan-conformance, termination and recording.
+
+An evidence manifest is judged as the one trial named by ``trial.name``.
+"""
 
 from __future__ import annotations
 
@@ -26,7 +29,9 @@ from livingproof_evaluator_run.plain import (
     MAX_FINDINGS,
     is_plain,
     plain,
+    shown,
 )
+from livingproof_evaluator_run.trial import ended_in_error, has_known_outcome, named_trial
 from livingproof_evaluator_run.identity import (
     DESCRIPTOR_KIND,
     DISPLAY_NAME,
@@ -71,17 +76,8 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
     """
     manifest_path = Path(manifest_path)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    try:
-        planned = _planned_count(manifest)
-    except ValueError as exc:
-        # No planned trial count (a verifier run without a simulator records the configured
-        # manifest as it is): there is nothing to judge, so refuse as for broken media.
-        print(f"livingproof-evaluator-run: {exc}; no result written", file=sys.stderr)
-        return 2
-    if planned <= 0:
-        return 2
-    results = _results_by_index(manifest)
-    read = recording.read_media(media, planned, results)
+    trial = named_trial(manifest)
+    read = recording.read_media(media, trial)
     refusal = recording.refused_without_limit(manifest, read)
     if refusal is not None:
         # A broken media.json with no gap limit has no result the contract can carry: write none.
@@ -94,62 +90,92 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
     trials: list[dict] = []
     inputs = [_input("manifest", manifest_path)]
     complete = 0
-    # The trials whose observation file is there and matches its digest: termination judges those,
-    # whatever the state of the trial's recording.
-    observed_indexes: set[int] = set()
+    # The named trial's observation file is there and matches its digest: termination judges it,
+    # whatever the state of the recording.
+    observed = False
     applicable = completeness.applicable_for_evidence(manifest)
-    for index in range(1, planned + 1):
-        trial_id = f"trial-{index:02d}"
-        if not applicable:
-            # The run ran no trials: nothing is wrong with a trial that never ran.
-            trials.append(_trial_status(trial_id, ok=True))
-            continue
-        entry = results.get(index)
-        recorded = entry.get("path") if entry else None
+    if trial is None:
+        # A missing name is a failed check, including when preconditions were unmet: there is
+        # no trial to excuse. The evaluator-result schema requires a non-empty trials array,
+        # so the unnamed run is one error row. The finding itself carries no trial id.
+        applicable = True
+        findings.append(completeness.missing_name_finding())
+        trials.append(_trial_status(UNNAMED_TRIAL, ok=False))
+    elif not applicable:
+        # The run ran no trials: nothing is wrong with a trial that never ran.
+        trials.append(_trial_status(trial["name"], ok=True))
+    elif ended_in_error(trial):
+        # trial.outcome ERROR: the trial could not run as planned, so it did not end on its own.
+        # completeness owns that ending (as a crash) and it is the trial's one finding;
+        # termination refers to it.
+        findings.append(
+            _finding(
+                "ended-by-crash",
+                trial["name"],
+                f"Trial {trial['name']} did not run as planned: its outcome is ERROR.",
+            )
+        )
+        trials.append(_trial_status(trial["name"], ok=False))
+    elif not has_known_outcome(trial):
+        # An absent, unknown or lowercase trial.outcome does not say the trial ran as planned, so
+        # it is not read as PASS. The contract's completeness categories are a closed list; the
+        # manifest's record of the trial is unusable, which is missing-observations (as for a
+        # digest mismatch). It is the trial's one finding and termination does not judge it.
+        recorded_outcome = trial.get("outcome")
+        what = (
+            "no outcome"
+            if recorded_outcome in (None, "")
+            else f"the outcome {_shown(recorded_outcome)}"
+        )
+        findings.append(
+            _finding(
+                "missing-observations",
+                trial["name"],
+                f"Trial {trial['name']} records {what}, not PASS, FAIL or ERROR.",
+            )
+        )
+        trials.append(_trial_status(trial["name"], ok=False))
+    else:
+        trial_id = trial["name"]
+        recorded = trial.get("path")
         path = manifest_path.parent / recorded if isinstance(recorded, str) and recorded else None
-        if entry is None or path is None or not path.is_file():
+        if path is None or not path.is_file():
             findings.append(
-                _finding(
-                    "missing-trial", trial_id, f"Planned trial {trial_id} has no trial evidence."
-                )
+                _finding("missing-trial", trial_id, f"Trial {trial_id} has no trial evidence.")
             )
             trials.append(_trial_status(trial_id, ok=False))
-            continue
-        digest = _sha256(path)
-        inputs.append(_input("observations", path, uri=str(entry["path"])))
-        mine: list[dict] = []
-        found = completeness.recording_finding(trial_id, read.state(index) if read else None)
-        if found:
-            mine.append(found)
-        expected = entry.get("sha256")
-        if not isinstance(expected, str) or digest != expected:
-            mine.append(
-                _finding(
-                    "missing-observations",
-                    trial_id,
-                    f"Trial {trial_id} observation digest does not match the declared sha256.",
-                )
-            )
         else:
-            observed_indexes.add(index)
-        if mine:
-            findings.extend(mine)
-            trials.append(_trial_status(trial_id, ok=False))
-            continue
-        complete += 1
-        trials.append(_trial_status(trial_id, ok=True))
-    reports = [_completeness(findings, complete, planned, applicable)]
+            digest = _sha256(path)
+            inputs.append(_input("observations", path, uri=recorded))
+            mine: list[dict] = []
+            found = completeness.recording_finding(trial_id, read.state() if read else None)
+            if found:
+                mine.append(found)
+            expected = trial.get("sha256")
+            if not isinstance(expected, str) or digest != expected:
+                mine.append(
+                    _finding(
+                        "missing-observations",
+                        trial_id,
+                        f"Trial {trial_id} observation digest does not match the declared sha256.",
+                    )
+                )
+            else:
+                observed = True
+            if mine:
+                findings.extend(mine)
+                trials.append(_trial_status(trial_id, ok=False))
+            else:
+                complete = 1
+                trials.append(_trial_status(trial_id, ok=True))
+    reports = [_completeness(findings, complete, 1, applicable)]
     outcome = pins.from_evidence(manifest, manifest_path)
     reports.append(_pins(outcome))
     reports.append(_plan_conformance(plan_conformance.from_evidence(manifest)))
     reports.append(
-        _termination(
-            termination.from_evidence(manifest, manifest_path, planned, results, observed_indexes)
-        )
+        _termination(termination.from_evidence(manifest, manifest_path, trial, observed))
     )
-    reports.append(
-        _recording(recording.from_evidence(manifest, media, planned, results, read=read))
-    )
+    reports.append(_recording(recording.from_evidence(manifest, media, trial, read=read)))
     return _write_result(
         out,
         run_id=str(manifest.get("run_id") or "run"),
@@ -276,27 +302,6 @@ def _state(trial: dict, key: str) -> object:
     return value.get("state") if isinstance(value, dict) else None
 
 
-def _planned_count(manifest: dict) -> int:
-    plan = manifest.get("plan") if isinstance(manifest.get("plan"), dict) else {}
-    trials_plan = plan.get("trials") if isinstance(plan.get("trials"), dict) else {}
-    if isinstance(trials_plan.get("count"), int):
-        return trials_plan["count"]
-    trials = manifest.get("trials") if isinstance(manifest.get("trials"), dict) else {}
-    if isinstance(trials.get("count"), int):
-        return trials["count"]
-    raise ValueError("evidence manifest has no plan.trials.count or trials.count")
-
-
-def _results_by_index(manifest: dict) -> dict[int, dict]:
-    trials = manifest.get("trials") if isinstance(manifest.get("trials"), dict) else {}
-    rows = trials.get("results") if isinstance(trials.get("results"), list) else []
-    found: dict[int, dict] = {}
-    for row in rows:
-        if isinstance(row, dict) and isinstance(row.get("index"), int):
-            found[row["index"]] = row
-    return found
-
-
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -306,6 +311,16 @@ def _input(role: str, path: Path, uri: str | None = None) -> dict:
 
 
 _finding = completeness.finding
+
+
+def _shown(value: object) -> str:
+    """A recorded value as short plain text for a summary (JSON for anything but a string)."""
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    return shown(text)
+
+
+# A manifest with no trial name still needs one trials entry. This is not a planned index.
+UNNAMED_TRIAL = "unnamed"
 
 
 def _trial_status(trial_id: str, *, ok: bool) -> dict:
@@ -338,10 +353,12 @@ def _completeness(findings: list[dict], complete: int, planned: int, applicable:
         "percentage": 100 * complete / planned,
         "findings": findings,
     }
-    shown = [
-        {"text": item["summary"], "severity": "Needs attention", "trial": item["trial_id"]}
-        for item in findings
-    ]
+    shown = []
+    for item in findings:
+        row = {"text": item["summary"], "severity": "Needs attention"}
+        if "trial_id" in item:
+            row["trial"] = item["trial_id"]
+        shown.append(row)
     return Report(check, success_copy=COMPLETENESS_SUCCESS, shown=shown)
 
 
@@ -454,10 +471,10 @@ def _plan_conformance(outcome: plan_conformance.Outcome) -> Report:
             for item in outcome.findings
         ]
         return Report(check, notes=notes, unchecked=unchecked, shown=shown)
-    agree = "The plan, the trials and the lock" if outcome.with_lock else "The plan and the trials"
+    agree = "The plan and the lock" if outcome.with_lock else "The plan"
     return Report(
         check,
-        success_copy=f"{agree} agree on the trial count.",
+        success_copy=f"{agree} agree on the command speed.",
         notes=notes,
         unchecked=unchecked,
     )

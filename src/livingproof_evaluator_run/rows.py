@@ -149,9 +149,6 @@ def item_row(item: dict) -> dict[str, str]:
         )
         return row("not_checked", label, detail)
     subject = str(item.get("subject", ""))
-    if subject == "lock-trial-count":
-        detail = "The lock does not declare a trial count, so there was nothing to compare."
-        return row("not_checked", "Trial count against the lock", detail)
     if subject == "lock-command-speed":
         detail = (
             "The plan or the lock does not record a command speed, so there was nothing to compare."

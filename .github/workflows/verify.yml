@@ -136,8 +136,8 @@ jobs:
       plan-attempt: ${{ needs.version.outputs.run-attempt }}
   smoke:
     name: Run Integrity smoke
-    # One verify-action run of the pinned G1 (v4.0.3) in MuJoCo, with this commit's candidate
-    # Run Integrity wheel and livingproof-verifier 11.9.0 in the released Living Proof image
+    # One verify-action run of the pinned G1 (v4.0.4) in MuJoCo, with this commit's candidate
+    # Run Integrity wheel and livingproof-verifier 13.0.0 in the released Living Proof image
     # (tools/smoke/Dockerfile), then tools/smoke_proof.py. The proof needs Run Integrity at the
     # candidate's version, a 2.x result valid against the contract, and a status for each of
     # the five checks. A check that grades FAIL is a status, not a failed smoke.
@@ -158,11 +158,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - name: Check out the pinned G1 (v4.0.3)
+      - name: Check out the pinned G1 (v4.0.4)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Living-Proof-Labs/livingproof-unitree-g1
-          ref: 8c2fb6fd35a79d97c79e5031f917ea2a0f80f0e0
+          ref: 9877c8a59856c3fe9b00278f9ebaf8cf75c89f1e
           path: smoke-g1
           persist-credentials: false
           fetch-depth: 0

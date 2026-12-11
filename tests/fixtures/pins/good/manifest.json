@@ -54,11 +54,7 @@
           "sha256": "07bcbab38570ddb1c76c8508916298f2dc633be1543a78af7971bec338d6f930"
         }
       ],
-      "plan": {
-        "trials": {
-          "count": 1
-        }
-      },
+      "plan": {},
       "sources": {
         "world": {
           "path": "worlds/hallway-corner/0.2.0/world.json",
@@ -72,11 +68,6 @@
     }
   },
   "pending_release": [],
-  "plan": {
-    "trials": {
-      "count": 1
-    }
-  },
   "start": {
     "spawn": "spawn-west",
     "pose": "nominal",
@@ -435,22 +426,10 @@
       "os_cpu_count": 4
     }
   },
-  "trials": {
-    "count": 1,
-    "results": [
-      {
-        "index": 1,
-        "path": "trials/trial-01.json",
-        "sha256": "a5adcfe9c24a4a9b547ea3a209efebc245f0c512442e1c48ed537c643ea4b7c3",
-        "trajectory_sha256": "4f4e5eb8eae007598edcb09cf224b2ab4bf4ea8ba4f9a3090d25ae734f4aabdb",
-        "outcome": "crossed_exit",
-        "wall_clock_s": 2.394
-      }
-    ],
-    "reproducibility": {
-      "compared": false,
-      "identical": null,
-      "finding": null
-    }
+  "trial": {
+    "name": "unitree-go1-playground-hallway",
+    "path": "trials/unitree-go1-playground-hallway/trial.json",
+    "sha256": "a5adcfe9c24a4a9b547ea3a209efebc245f0c512442e1c48ed537c643ea4b7c3",
+    "outcome": "PASS"
   }
 }

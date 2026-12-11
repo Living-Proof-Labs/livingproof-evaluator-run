@@ -45,7 +45,7 @@ Where the evidence comes from:
 * the gap limit and the channels are ``plan.recording.max_gap_seconds`` and
   ``plan.recording.required_channels`` in the manifest, else the same keys in the embedded
   lock's plan. Nothing declares them today, so a manifest is not judged until something does;
-* each trial's observation digest is ``trials.results[].sha256`` in the manifest, which
+* the trial's observation digest is ``trial.sha256`` in the manifest, which
   ``media.json`` repeats as ``observation_sha256``.
 
 ``media.json`` lists a trial's recording. If the file is there and readable it is judged. If it is
@@ -497,14 +497,14 @@ def listed_ids(ids: list[str]) -> str:
 
 @dataclass
 class Listed:
-    """A recording ``media.json`` lists for a planned trial, as read from the media directory.
+    """The recording ``media.json`` lists for the named trial, as read from the media directory.
 
     ``state`` is the contract's ``recording.state``: ``missing`` when the file is not there (or the
     listed path is not a file inside the directory), ``empty`` for a file of no bytes,
     ``truncated`` for one with no valid footer and summary, else ``present``.
     """
 
-    index: int
+    name: str
     state: str
     entry: dict
     mcap: dict
@@ -522,27 +522,27 @@ class Listed:
 @dataclass
 class MediaRead:
     """What the media directory holds for a run. ``problem`` says why nothing could be read from
-    it (no readable media.json, another format, no trial list); ``listed`` is by trial index."""
+    it (no readable media.json, another format, no trial list). ``listed`` is the one recording
+    whose ``observation_sha256`` is the named trial's digest, or None when media lists none."""
 
     problem: str | None = None
     # Why a ``media.json`` that is present is refused (#38, #41): unreadable, no text ``format``,
     # or a format this check does not know. A broken media file is an integrity failure, not an
     # opt-out, so it is reported as a finding and is not skipped.
     refusal: str | None = None
-    listed: dict[int, Listed] = field(default_factory=dict)
+    listed: Listed | None = None
 
-    def state(self, index: int) -> str | None:
-        """The listed recording's state, or None when ``media.json`` does not list the trial."""
-        found = self.listed.get(index)
-        return found.state if found else None
+    def state(self) -> str | None:
+        """The named trial's recording state, or None when ``media.json`` does not list it."""
+        return self.listed.state if self.listed else None
 
 
-def read_media(media: Path | None, planned: int, results: dict[int, dict]) -> MediaRead | None:
-    """Read the recordings ``media.json`` lists for the planned trials that have trial evidence.
+def read_media(media: Path | None, trial: dict | None) -> MediaRead | None:
+    """Read the recording ``media.json`` lists for the one named trial.
 
-    ``results`` are the manifest's result rows by index: a trial without one is left to
-    ``completeness`` (``missing-trial``) and is not read. Every file is opened once. ``None``
-    when there is no media directory.
+    The listing is the first entry whose ``observation_sha256`` equals ``trial.sha256``.
+    Further entries are repeat slots and are not separate trials. ``None`` when there is no
+    media directory.
     """
     if media is None:
         return None
@@ -572,36 +572,42 @@ def read_media(media: Path | None, planned: int, results: dict[int, dict]) -> Me
             "media.json lists no trials",
             refusal="media.json has no trials, or an empty trials list (a known version needs some)",
         )
-    by_index: dict[int, dict] = {}
-    for entry in listing:
-        index = entry.get("index") if isinstance(entry, dict) else None
-        if isinstance(index, int) and not isinstance(index, bool) and index not in by_index:
-            by_index[index] = entry
+    digest = trial.get("sha256") if trial else None
+    name = trial.get("name") if trial else None
+    candidates = [item for item in listing if isinstance(item, dict)]
+    entry = None
+    if isinstance(digest, str) and isinstance(name, str):
+        for item in candidates:
+            if item.get("observation_sha256") == digest:
+                entry = item
+                break
+        # One listing is this trial's recording even when its digest does not match:
+        # that disagreement is observation-link-mismatch, not a missing recording.
+        if entry is None and len(candidates) == 1:
+            entry = candidates[0]
     read = MediaRead()
-    for index in range(1, planned + 1):
-        if index not in results or index not in by_index:
-            continue
-        entry = by_index[index]
-        mcap = entry.get("mcap") if isinstance(entry.get("mcap"), dict) else {}
-        path = _file(media, mcap.get("path"))
-        if path is None:
-            read.listed[index] = Listed(index, "missing", entry, mcap)
-        elif path.stat().st_size == 0:
-            read.listed[index] = Listed(index, "empty", entry, mcap, path)
-        else:
-            inspection = mcap_reader.inspect(path)
-            # A file the reader refused at a cap is present (recording 1.2.0): it is judged and
-            # reported as ``recording-over-limit``, not as truncation.
-            state = "present" if inspection.complete or inspection.cap_exceeded else "truncated"
-            read.listed[index] = Listed(index, state, entry, mcap, path, inspection)
-        if fmt == ROBOT_FORMAT:
-            found = read.listed[index]
-            found.robot = True
-            robot = entry.get("robot_mcap")
-            found.robot_entry = robot if isinstance(robot, dict) else {}
-            found.robot_path = _file(media, found.robot_entry.get("path"))
-            if found.robot_path is not None and found.robot_path.stat().st_size > 0:
-                found.robot_inspection = mcap_reader.inspect(found.robot_path)
+    if entry is None:
+        return read
+    mcap = entry.get("mcap") if isinstance(entry.get("mcap"), dict) else {}
+    path = _file(media, mcap.get("path"))
+    if path is None:
+        found = Listed(name, "missing", entry, mcap)
+    elif path.stat().st_size == 0:
+        found = Listed(name, "empty", entry, mcap, path)
+    else:
+        inspection = mcap_reader.inspect(path)
+        # A file the reader refused at a cap is present (recording 1.2.0): it is judged and
+        # reported as ``recording-over-limit``, not as truncation.
+        state = "present" if inspection.complete or inspection.cap_exceeded else "truncated"
+        found = Listed(name, state, entry, mcap, path, inspection)
+    if fmt == ROBOT_FORMAT:
+        found.robot = True
+        robot = entry.get("robot_mcap")
+        found.robot_entry = robot if isinstance(robot, dict) else {}
+        found.robot_path = _file(media, found.robot_entry.get("path"))
+        if found.robot_path is not None and found.robot_path.stat().st_size > 0:
+            found.robot_inspection = mcap_reader.inspect(found.robot_path)
+    read.listed = found
     return read
 
 
@@ -609,11 +615,11 @@ def _add_robot(
     outcome: Outcome,
     read: MediaRead,
     limit: float,
-    results: dict[int, dict],
+    observation_sha256: str | None,
     judged: set[str],
     version: str,
 ) -> None:
-    """Judge the robot recording of each judged trial that media 2.2.0 lists one for.
+    """Judge the robot recording of the named trial when media 2.2.0 lists one.
 
     The robot file gets the same structure, timestamp, gap and media.json size and sha256 rules as
     the sim file, but no required channel: a robot that publishes nothing has an empty file. Its
@@ -622,10 +628,9 @@ def _add_robot(
     finding in either file fails, and stays one judged trial.
     """
     added: list[dict] = []
-    for index, found in sorted(read.listed.items()):
-        trial_id = f"trial-{index:02d}"
-        if not found.robot or trial_id not in judged:
-            continue
+    found = read.listed
+    if found is not None and found.robot and found.name in judged:
+        trial_id = found.name
         inspection = found.robot_inspection
         usable = inspection is not None and (
             inspection.complete or (inspection.cap_exceeded and version not in ("1.1.0",))
@@ -639,27 +644,27 @@ def _add_robot(
             else:
                 why = "The robot recording is not a usable MCAP file."
             added.append(_finding("media-file-mismatch", why, trial_id))
-            continue
-        digest = (results.get(index) or {}).get("sha256")
-        recorded = found.robot_entry.get("bytes")
-        mine = Trial(
-            id=trial_id,
-            complete=inspection.complete,
-            cap_exceeded=inspection.cap_exceeded,
-            over_limit=inspection.over_limit,
-            bytes=found.robot_path.stat().st_size,
-            sha256=_digest(found.robot_path),
-            channels=[
-                Channel(c.topic, c.message_count, c.backward_steps, c.max_gap_seconds)
-                for c in inspection.channels
-            ],
-            media_bytes=recorded if _number(recorded) else None,
-            media_sha256=found.robot_entry.get("sha256"),
-            media_observation_sha256=digest,
-            evidence_observation_sha256=digest,
-        )
-        for finding in judge([], limit, [mine], version).findings:
-            added.append({**finding, "summary": f"Robot recording: {finding['summary']}"})
+        else:
+            digest = observation_sha256
+            recorded = found.robot_entry.get("bytes")
+            mine = Trial(
+                id=trial_id,
+                complete=inspection.complete,
+                cap_exceeded=inspection.cap_exceeded,
+                over_limit=inspection.over_limit,
+                bytes=found.robot_path.stat().st_size,
+                sha256=_digest(found.robot_path),
+                channels=[
+                    Channel(c.topic, c.message_count, c.backward_steps, c.max_gap_seconds)
+                    for c in inspection.channels
+                ],
+                media_bytes=recorded if _number(recorded) else None,
+                media_sha256=found.robot_entry.get("sha256"),
+                media_observation_sha256=digest,
+                evidence_observation_sha256=digest,
+            )
+            for finding in judge([], limit, [mine], version).findings:
+                added.append({**finding, "summary": f"Robot recording: {finding['summary']}"})
     if not added:
         return
     outcome.findings = sorted(outcome.findings + added, key=lambda item: item["trial_id"])
@@ -722,35 +727,37 @@ def _refuse_broken_media(
 def from_evidence(
     manifest: dict,
     media: Path | None,
-    planned: int,
-    results: dict[int, dict],
+    trial: dict | None,
     version: str = RECORDING_VERSION,
     read: MediaRead | None = None,
 ) -> Outcome:
-    """Check the recordings in the ``media`` directory against a manifest's trial digests.
+    """Check the named trial's recording in the ``media`` directory.
 
-    ``results`` are the manifest's result rows by index. ``media`` is the directory holding
-    ``media.json`` and ``mcap/``, or None when the run has no media. A caller that has already
-    read the directory passes ``read`` (``read_media``), so no file is opened twice.
+    ``trial`` is the manifest's one trial. ``media`` is the directory holding ``media.json``
+    and ``mcap/``, or None when the run has no media. A caller that has already read the
+    directory passes ``read`` (``read_media``), so no file is opened twice.
     """
     old = version == "1.0.0"
     if read is None:
-        read = read_media(media, planned, results)
+        read = read_media(media, trial)
     if read is None:
         # No media directory is not a finding about this run, so it adds no note: a note on every
         # run without media would push a pass sentence off the 400-character card.
         return Outcome(False, version=version, not_checked=None if old else [])
-    ids = [f"trial-{index:02d}" for index in range(1, planned + 1) if index in results]
+    name = trial["name"] if trial else None
+    ids = [name] if name else []
     if read.problem:
         refused = _refuse_broken_media(manifest, read, ids, version)
         return refused if refused is not None else _not_applicable(read.problem, version)
     # At 1.1.0 a file the reader refused at a cap was truncated, so it is ``not-present``.
-    states = {
-        f"trial-{i:02d}": "truncated"
-        if version == "1.1.0" and found.inspection is not None and found.inspection.cap_exceeded
-        else found.state
-        for i, found in read.listed.items()
-    }
+    found = read.listed
+    states: dict[str, str] = {}
+    if found is not None and name:
+        states[name] = (
+            "truncated"
+            if version == "1.1.0" and found.inspection is not None and found.inspection.cap_exceeded
+            else found.state
+        )
 
     def unjudged(judged: set[str]) -> list[dict]:
         return _items(ids, states, judged)
@@ -780,48 +787,52 @@ def from_evidence(
         notes.append(f"Recording: required channels are the default {', '.join(channels)} ({why}).")
     trials: list[Trial] = []
     skipped: list[str] = []
-    for index in range(1, planned + 1):
-        found = read.listed.get(index)
-        row = results.get(index)
-        if found is None or row is None:
-            continue
-        trial_id = f"trial-{index:02d}"
+    if found is not None and name:
+        trial_id = name
         # 1.1.0 judges a recording only when it is present. 1.0.0 judged any file there was.
         refused = found.inspection is not None and found.inspection.cap_exceeded
         if found.path is None or (not old and found.state != "present"):
             skipped.append(trial_id)
-            continue
-        if version == "1.1.0" and refused:
+        elif version == "1.1.0" and refused:
             # 1.1.0 knew no finding for it: such a file was not readable, so it was not judged.
             skipped.append(trial_id)
-            continue
-        inspection = found.inspection or mcap_reader.inspect(found.path)
-        recorded_bytes = found.mcap.get("bytes")
-        trials.append(
-            Trial(
-                id=trial_id,
-                complete=inspection.complete,
-                cap_exceeded=inspection.cap_exceeded,
-                over_limit=inspection.over_limit if not old else None,
-                bytes=found.path.stat().st_size,
-                sha256=_digest(found.path),
-                channels=[
-                    Channel(c.topic, c.message_count, c.backward_steps, c.max_gap_seconds)
-                    for c in inspection.channels
-                ],
-                media_bytes=recorded_bytes if _number(recorded_bytes) else None,
-                media_sha256=found.mcap.get("sha256"),
-                media_observation_sha256=found.entry.get("observation_sha256"),
-                evidence_observation_sha256=row.get("sha256"),
+        else:
+            inspection = found.inspection or mcap_reader.inspect(found.path)
+            recorded_bytes = found.mcap.get("bytes")
+            digest = trial.get("sha256") if trial else None
+            trials.append(
+                Trial(
+                    id=trial_id,
+                    complete=inspection.complete,
+                    cap_exceeded=inspection.cap_exceeded,
+                    over_limit=inspection.over_limit if not old else None,
+                    bytes=found.path.stat().st_size,
+                    sha256=_digest(found.path),
+                    channels=[
+                        Channel(c.topic, c.message_count, c.backward_steps, c.max_gap_seconds)
+                        for c in inspection.channels
+                    ],
+                    media_bytes=recorded_bytes if _number(recorded_bytes) else None,
+                    media_sha256=found.mcap.get("sha256"),
+                    media_observation_sha256=found.entry.get("observation_sha256"),
+                    evidence_observation_sha256=digest,
+                )
             )
-        )
     if old and skipped:
         notes.append(f"Not checked: recording of {listed_ids(skipped)} (no file to read).")
     outcome = judge(channels, limit, trials, version, truncation_once=old)
     outcome.required_channels = list(channels)
     outcome.channels_are_default = default_channels
     if outcome.applicable and not old:
-        _add_robot(outcome, read, limit, results, {t.id for t in trials}, version)
+        digest = trial.get("sha256") if trial else None
+        _add_robot(
+            outcome,
+            read,
+            limit,
+            digest if isinstance(digest, str) else None,
+            {t.id for t in trials},
+            version,
+        )
     if not outcome.applicable:
         return _not_applicable(
             "no recording file is present to judge",
