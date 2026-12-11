@@ -8,8 +8,9 @@ rules (``livingproof_evaluator_run.contract.integrity_rules``) are run against o
 Where the evidence comes from, per ``livingproof-hallway-evidence/2.0.0`` as livingproof-sim-mujoco
 writes it:
 
-* the trial's stop reason is the ``end`` in its observation file (``trials/trial-NN.json``);
-* the manifest copies it as ``trials.results[].outcome``;
+* the trial's stop reason is the ``end`` in its observation file (``trials/<name>/trial.json``);
+* the manifest's ``trial.outcome`` is how the trial executed (``PASS``, ``FAIL`` or ``ERROR``,
+  livingproof-verifier 13), never a stop reason. ``ERROR`` is referred to completeness;
 * the runner's words map to the contract's: ``crossed_exit`` is ``mission-done``,
   ``left_hallway`` and ``left_world`` are ``left-world``, ``time_limit`` is ``time-limit``,
   ``non_finite_state`` is ``simulation-broken``;
@@ -64,7 +65,7 @@ def _manifest(folder: Path, change) -> None:
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
 
-def _set_end(folder: Path, index: int, end: object, *, outcome: object = "same") -> None:
+def _set_end(folder: Path, index: int, end: object, *, outcome: object = "PASS") -> None:
     """Write ``end`` into the named trial and keep its digest and outcome in the manifest.
 
     ``index`` is unused. A manifest records one trial, so every doctored ending edits that trial.
@@ -81,9 +82,7 @@ def _set_end(folder: Path, index: int, end: object, *, outcome: object = "same")
 
     def change(doc: dict) -> None:
         doc["trial"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
-        if outcome == "same":
-            doc["trial"]["outcome"] = end
-        elif outcome is None:
+        if outcome is None:
             doc["trial"].pop("outcome", None)
         else:
             doc["trial"]["outcome"] = outcome
@@ -373,33 +372,68 @@ def test_a_missing_end_is_a_missing_stop_reason(tmp_path: Path) -> None:
     _conforming_error(document)
 
 
-def test_a_manifest_outcome_that_differs_is_a_mismatch(tmp_path: Path) -> None:
-    document, check = _doctored(
-        tmp_path, lambda f: _set_end(f, 1, "crossed_exit", outcome="time_limit")
-    )
-    assert [(i["category"], i["trial_id"], i["summary"]) for i in check["findings"]] == [
-        (
-            "stop-reason-mismatch",
-            "hallway",
-            "The trial records mission-done and the manifest records time-limit.",
-        )
+def test_the_stop_reason_is_the_trial_files_end_not_the_outcome(tmp_path: Path) -> None:
+    """verifier 13: trial.outcome PASS says the trial ran; the stop reason is ``end``."""
+    document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, "non_finite_state"))
+    assert [(i["category"], i["summary"]) for i in check["findings"]] == [
+        ("disallowed-stop-reason", "The stop reason simulation-broken is never allowed.")
     ]
     _conforming_error(document)
 
 
-def test_a_manifest_without_an_outcome_is_not_a_mismatch(tmp_path: Path) -> None:
-    _, check = _doctored(tmp_path, lambda f: _set_end(f, 1, "crossed_exit", outcome=None))
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL", "time_limit", None])
+def test_the_outcome_is_never_compared_with_end(outcome: object, tmp_path: Path) -> None:
+    _, check = _doctored(tmp_path, lambda f: _set_end(f, 1, "crossed_exit", outcome=outcome))
     assert check["findings"] == []
+    assert check["success"] is True
 
 
-def test_a_missing_end_with_an_outcome_is_only_missing(tmp_path: Path) -> None:
-    _, check = _doctored(tmp_path, lambda f: _set_end(f, 1, None, outcome="crossed_exit"))
+def test_a_pass_trial_whose_run_was_graded_fail_passes_termination(tmp_path: Path) -> None:
+    """A completed loop is PASS even when the evaluators grade the run FAIL (verifier 13 writes
+    ``end`` ``time_limit`` for it). Run Integrity judges execution, so nothing is wrong."""
+    document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, "time_limit", outcome="PASS"))
+    assert check["findings"] == []
+    assert check["success"] is True
+    assert check["percentage"] == 100
+    assert _check(document, "completeness")["success"] is True
+    assert base._validate(document) == []
+
+
+def test_an_error_trial_is_referred_to_completeness_as_a_crash(tmp_path: Path) -> None:
+    """outcome ERROR: the trial could not run as planned and wrote no ``end``. completeness
+    reports it once as ended-by-crash; termination does not judge it and refers it."""
+    document, check = _doctored(tmp_path, lambda f: _set_end(f, 1, None, outcome="ERROR"))
+    assert check["findings"] == []
+    assert check["applicable"] is False
+    assert check["referrals"] == [
+        {"trial_id": "hallway", "check": "completeness", "category": "ended-by-crash"}
+    ]
+    completeness = _check(document, "completeness")
+    assert [(i["category"], i["trial_id"]) for i in completeness["findings"]] == [
+        ("ended-by-crash", "hallway")
+    ]
+    assert completeness["success"] is False
+    (row,) = [
+        f
+        for f in document["descriptor"]["facts"]
+        if f["label"] == "Trials ended for allowed reasons"
+    ]
+    assert row == {
+        "state": "not_checked",
+        "label": "Trials ended for allowed reasons",
+        "detail": "The trial did not run as planned (outcome ERROR).",
+    }
+    _conforming_error(document)
+
+
+def test_a_missing_end_with_a_pass_outcome_is_only_missing(tmp_path: Path) -> None:
+    _, check = _doctored(tmp_path, lambda f: _set_end(f, 1, None, outcome="PASS"))
     assert _categories(check) == ["missing-stop-reason"]
 
 
-def test_one_trial_can_be_unknown_and_mismatched_and_counts_once(tmp_path: Path) -> None:
-    _, check = _doctored(tmp_path, lambda f: _set_end(f, 1, "weird", outcome="crossed_exit"))
-    assert _categories(check) == ["unknown-stop-reason", "stop-reason-mismatch"]
+def test_an_unknown_end_counts_once(tmp_path: Path) -> None:
+    _, check = _doctored(tmp_path, lambda f: _set_end(f, 1, "weird", outcome="PASS"))
+    assert _categories(check) == ["unknown-stop-reason"]
     assert check["percentage"] == 0
 
 
@@ -521,7 +555,7 @@ def test_a_run_with_nothing_judged_does_not_lower_the_run_percentage(tmp_path: P
 
 
 def test_the_evidence_path_has_no_referrals(tmp_path: Path) -> None:
-    """The manifest records no timeout or crash, so there is nothing to refer."""
+    """A trial that ran (outcome PASS) is judged, so there is nothing to refer."""
     _, check = _doctored(tmp_path, lambda f: _set_end(f, 2, "non_finite_state"))
     assert check["referrals"] == []
 

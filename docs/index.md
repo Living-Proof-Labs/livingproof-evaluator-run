@@ -126,7 +126,7 @@ version.
 | Where it is read | What |
 | --- | --- |
 | the trial's stop reason | `end` in the trial file at `trial.path` (`trials/<name>/trial.json`) |
-| the manifest's copy | `trial.outcome` |
+| how the trial executed | `trial.outcome`: `PASS`, `FAIL` or `ERROR` (livingproof-verifier 13); never a stop reason |
 | the plan's allowed list | `plan.allowed_stop_reasons` in the manifest, else the same key in the embedded lock's plan, else the default |
 
 The runner's words map to the contract's stop reasons: `crossed_exit` is `mission-done`,
@@ -149,7 +149,7 @@ No plan declares a list today, so the default applies to every run.
 | `missing-stop-reason` | the trial file has no `end`, or is not a JSON object |
 | `unknown-stop-reason` | the stop reason is outside the vocabulary, or is not text |
 | `disallowed-stop-reason` | the reason is in the vocabulary and the plan does not allow it |
-| `stop-reason-mismatch` | the observation and the manifest's `outcome` differ (a missing `outcome` is not a mismatch) |
+| `stop-reason-mismatch` | on a request only: the trial and `manifest_stop_reason` differ. A manifest has one record of the stop reason, `end`, so it is never raised there |
 
 Findings carry the trial id and never a verdict. The share is the judged trials without a
 finding over the judged trials; `time-limit` and `left-world` are clean endings here, and what
@@ -158,9 +158,22 @@ status: that stays with `completeness`, as in the contract's examples.
 
 On a manifest only the trials `completeness` found complete are judged, so a missing or
 hash-mismatched trial file stays a `completeness` finding and is not repeated. With no judged
-trial the check is not applicable. **What it cannot see:** an evidence manifest records no
-timeout, crash or killed process, so on a manifest `referrals` is always empty and a crash is
-only visible as a missing trial file (`completeness`). Recording them is
+trial the check is not applicable.
+
+**`trial.outcome` is how the trial executed, not its grade.** livingproof-verifier 13 writes
+`PASS` when the trial ran as planned (a completed closed loop, or an open-loop run that
+returned), `FAIL` for a closed-loop mission failure and `ERROR` when the trial could not run as
+planned. A completed trial that the evaluators grade FAIL still has `outcome` `PASS`; the run's
+grade is `run.json` `verdict`, which Run Integrity does not read. So `PASS` with a FAIL grade is
+judged like any other trial, on its `end`. `ERROR` is the trial not running as planned:
+`completeness` reports it once as `ended-by-crash` (with no other finding for the trial), and
+`termination` refers it there and is not applicable, with the note "The trial did not run as
+planned (outcome ERROR)." `FAIL` and `PASS` are judged on `end`. The verifier runs no evaluator
+for a `FAIL` or `ERROR` trial today, so in a verifier run Run Integrity sees `PASS`.
+
+**What it cannot see:** apart from `outcome` `ERROR`, an evidence manifest records no timeout,
+crash or killed process, and nothing records a timeout, so on a manifest the only referral is an
+`ERROR` trial. Recording them is
 [livingproof-sim-mujoco#105](https://github.com/Living-Proof-Labs/livingproof-sim-mujoco/issues/105)
 and [capability-verifier#155](https://github.com/Living-Proof-Labs/capability-verifier/issues/155).
 On a `livingproof-evaluator-request` each trial carries its `termination`, `completeness`
@@ -244,9 +257,11 @@ for a malformed request. A known version with a sound body and no declared gap l
 applicable, not refused. A media directory with no `media.json` at all is also not applicable, as
 it was. At recording 1.0.0, which predates this rule, a broken `media.json` stays not applicable.
 
-An evidence manifest with no integer `plan.trials.count` or `trials.count` has no planned trial
-to judge, so it is refused the same way: exit 2, `livingproof-evaluator-run: evidence manifest has
-no plan.trials.count or trials.count; no result written` on stderr, and no result.
+Run Integrity reads no trial count. livingproof-verifier 13 records the run's one trial as
+`trial: {name, path, sha256, outcome}` and drops the planned and recorded counts, and a manifest
+without them is judged on its named trial. A manifest that names no trial (a verifier run without
+a simulator records the configured manifest as it is) is not refused: it is the contract's
+`missing-trial-name` finding, a schema-valid ERROR result, exit 0.
 
 With nothing judged, or no media, the check is not applicable: it reports no percentage and no
 `limits`, and `not_checked` is empty. A run with no media passes as it did before this check, and

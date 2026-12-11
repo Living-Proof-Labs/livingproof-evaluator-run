@@ -143,7 +143,7 @@ def test_counts_do_not_invent_numbered_trials_or_a_count_finding(tmp_path: Path)
     assert "trial-03" not in rendered
 
 
-def test_the_digest_and_the_outcome_are_still_checked(tmp_path: Path) -> None:
+def test_the_digest_is_checked_and_the_outcome_is_not_a_stop_reason(tmp_path: Path) -> None:
     folder = _copy(tmp_path / "digest")
     document = _manifest(folder)
     document["trial"]["sha256"] = "0" * 64
@@ -160,12 +160,13 @@ def test_the_digest_and_the_outcome_are_still_checked(tmp_path: Path) -> None:
     path.write_text(json.dumps(observed) + "\n", encoding="utf-8")
     document = _manifest(folder)
     document["trial"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
-    document["trial"]["outcome"] = "crossed_exit"
+    document["trial"]["outcome"] = "PASS"
     _write(folder, document)
     outcome = _run(folder, tmp_path / "outcome")
-    stop = _check(outcome, "termination")["findings"][0]
-    assert stop["category"] == "stop-reason-mismatch"
-    assert stop["trial_id"] == NAME
+    # left_hallway is left-world, which the default allows. PASS is how the trial executed,
+    # not a stop reason, so it is not compared with end.
+    assert _check(outcome, "termination")["findings"] == []
+    assert _check(outcome, "termination")["success"] is True
 
 
 def _evaluator_result_errors(document: dict) -> list[str]:

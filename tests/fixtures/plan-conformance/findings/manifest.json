@@ -24,6 +24,6 @@
     "name": "hallway",
     "path": "trials/hallway/trial.json",
     "sha256": "98c84d7f4730189889d264ba1bfe042275a9c2fcde144f946f8a800bcb9fc48a",
-    "outcome": "crossed_exit"
+    "outcome": "PASS"
   }
 }

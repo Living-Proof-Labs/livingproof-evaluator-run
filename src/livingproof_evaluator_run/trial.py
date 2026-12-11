@@ -3,12 +3,26 @@
 """The one trial a recorded evidence manifest names.
 
 The manifest carries ``trial: {name, path, sha256, outcome}``. ``path`` is
-``trials/<name>/trial.json``. Run Integrity reads this object. It does not read ``run.json``.
+``trials/<name>/trial.json``. Run Integrity reads this object. It does not read ``run.json``,
+and it needs no trial count: livingproof-verifier 13 records none.
+
+``outcome`` says how the trial executed, not how it was graded (livingproof-verifier 13,
+robot-capability-specs run manifest v4.0.0): ``PASS`` when the trial ran as planned, ``FAIL`` for
+a closed-loop mission failure and ``ERROR`` when it could not run as planned. A trial that ran and
+was graded FAIL still has ``outcome`` ``PASS``. The stop reason is never ``outcome``: it is ``end``
+in the trial file.
 """
 
 from __future__ import annotations
 
 MISSING_NAME = "The evidence manifest has no trial name."
+# trial.outcome when the trial could not run as planned. A test-system status, never a grade.
+ERROR = "ERROR"
+
+
+def ended_in_error(trial: dict | None) -> bool:
+    """True when the named trial's ``outcome`` is ``ERROR``: it did not run as planned."""
+    return trial is not None and trial.get("outcome") == ERROR
 
 
 def named_trial(manifest: object) -> dict | None:

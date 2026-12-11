@@ -430,6 +430,6 @@
     "name": "unitree-go1-playground-hallway",
     "path": "trials/unitree-go1-playground-hallway/trial.json",
     "sha256": "a5adcfe9c24a4a9b547ea3a209efebc245f0c512442e1c48ed537c643ea4b7c3",
-    "outcome": "crossed_exit"
+    "outcome": "PASS"
   }
 }

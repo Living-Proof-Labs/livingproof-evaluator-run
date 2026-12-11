@@ -18,7 +18,10 @@ Where the evidence comes from (``livingproof-hallway-evidence/2.0.0``, as living
 writes it):
 
 * the trial's stop reason is ``end`` in its observation file, ``trials/<name>/trial.json``;
-* the manifest copies it as ``trial.outcome``, the other record it must agree with;
+* ``trial.outcome`` in the manifest is how the trial executed (``PASS``, ``FAIL`` or ``ERROR``,
+  livingproof-verifier 13), not a stop reason, and is never compared with ``end``. ``ERROR``
+  means the trial did not run as planned: ``completeness`` reports it as ``ended-by-crash`` and
+  this check refers it there;
 * the runner's words map to the contract's (``END_TO_STOP_REASON``): ``crossed_exit`` is
   ``mission-done``, ``left_hallway`` (hallway) and ``left_world`` (route) are ``left-world``, ``time_limit`` is ``time-limit`` and
   ``non_finite_state`` is ``simulation-broken``. A word that is not in the table is kept as
@@ -35,9 +38,10 @@ never allowed." The plan's list may still name it and is accepted; the name is i
 plan allow it, and ``version="1.0.0"`` selects that rule.
 
 Only trials that ``completeness`` found complete are judged on a manifest: a missing or
-hash-mismatched trial file stays a ``completeness`` finding and is not repeated here. Nothing in
-evidence 2.0.0 records a timeout or a crash (livingproof-sim-mujoco#105 and
-capability-verifier#155 would), so on a manifest ``referrals`` is empty. On a
+hash-mismatched trial file stays a ``completeness`` finding and is not repeated here. On a
+manifest the one referral is a trial whose ``outcome`` is ``ERROR`` (a crash); nothing in evidence
+2.0.0 records a timeout (livingproof-sim-mujoco#105 and capability-verifier#155 would). On a
+manifest there is no ``stop-reason-mismatch``: ``end`` is the only record of the stop reason. On a
 ``livingproof-evaluator-request`` the trials carry ``termination``, and the check refers a
 timeout or crash exactly as the contract's ``timeout-single-report`` example does.
 """
@@ -49,6 +53,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from livingproof_evaluator_run.plain import shown
+from livingproof_evaluator_run.trial import ended_in_error
 
 TERMINATION_ID = "termination"
 TERMINATION_VERSION = "1.1.0"
@@ -263,25 +268,27 @@ def from_evidence(
 
     ``trial`` is the manifest's ``trial`` object (name, path, sha256, outcome). ``observed``
     is true when completeness found the file and its digest matched. Only then is the trial
-    judged. The manifest's copy of the stop reason is ``trial.outcome``.
+    judged, on the file's ``end``. A trial whose ``outcome`` is ``ERROR`` is referred to
+    completeness as a crash and not judged.
     """
     allowed, note = allowed_stop_reasons(
         _dig(manifest, "plan", "allowed_stop_reasons"),
         _dig(manifest, "lock", "content", "plan", "allowed_stop_reasons"),
     )
     trials: list[Trial] = []
-    if trial is not None and observed and isinstance(trial.get("path"), str):
+    if ended_in_error(trial):
+        # trial.outcome ERROR: the trial did not run as planned. completeness reports it.
+        trials.append(Trial(id=trial["name"], termination="crash"))
+    elif trial is not None and observed and isinstance(trial.get("path"), str):
+        # The stop reason is the trial file's ``end``. trial.outcome (PASS, FAIL or ERROR) is how
+        # the trial executed, not a stop reason, so it is never compared with ``end``.
         observation = _read(manifest_path.parent / trial["path"])
-        trials.append(
-            Trial(
-                id=trial["name"],
-                stop_reason=_runner_word(observation.get("end")),
-                manifest_stop_reason=_runner_word(trial.get("outcome")),
-            )
-        )
+        trials.append(Trial(id=trial["name"], stop_reason=_runner_word(observation.get("end"))))
     outcome = judge(allowed, trials, version)
     outcome.allowed_is_default = note is not None
     if not outcome.applicable:
+        if outcome.referrals:
+            return _not_applicable(outcome, "the trial did not run as planned (outcome ERROR)")
         return _not_applicable(outcome, "no trial has an observation file to read")
     if note:
         outcome.notes.append(note)

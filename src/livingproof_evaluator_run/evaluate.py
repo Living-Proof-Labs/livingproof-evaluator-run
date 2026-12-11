@@ -30,7 +30,7 @@ from livingproof_evaluator_run.plain import (
     is_plain,
     plain,
 )
-from livingproof_evaluator_run.trial import named_trial
+from livingproof_evaluator_run.trial import ended_in_error, named_trial
 from livingproof_evaluator_run.identity import (
     DESCRIPTOR_KIND,
     DISPLAY_NAME,
@@ -103,6 +103,18 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
     elif not applicable:
         # The run ran no trials: nothing is wrong with a trial that never ran.
         trials.append(_trial_status(trial["name"], ok=True))
+    elif ended_in_error(trial):
+        # trial.outcome ERROR: the trial could not run as planned, so it did not end on its own.
+        # completeness owns that ending (as a crash) and it is the trial's one finding;
+        # termination refers to it.
+        findings.append(
+            _finding(
+                "ended-by-crash",
+                trial["name"],
+                f"Trial {trial['name']} did not run as planned: its outcome is ERROR.",
+            )
+        )
+        trials.append(_trial_status(trial["name"], ok=False))
     else:
         trial_id = trial["name"]
         recorded = trial.get("path")

@@ -601,6 +601,6 @@
     "name": "unitree-g1-stock-mujoco-hallway",
     "path": "trials/unitree-g1-stock-mujoco-hallway/trial.json",
     "sha256": "16223272b2ddd3e13b4053e2b756a61b251c1c2ff2d858a6936efbefa4120a46",
-    "outcome": "crossed_exit"
+    "outcome": "PASS"
   }
 }
