@@ -69,9 +69,17 @@ def test_every_check_is_at_the_version_the_contract_registry_says() -> None:
     }
     assert ours == {check: current[check] for check in OURS}
     assert ours["recording"] == "1.2.0"
-    assert {v for check, v in ours.items() if check != "recording"} == {"1.1.0"}
+    assert ours["plan-conformance"] == "1.2.0"
+    assert {v for check, v in ours.items() if check not in ("recording", "plan-conformance")} == {
+        "1.1.0"
+    }
     assert previous["recording"] == ["1.0.0", "1.1.0"]
-    assert all(previous[check] == ["1.0.0"] for check in OURS if check != "recording")
+    assert previous["plan-conformance"] == []
+    assert all(
+        previous[check] == ["1.0.0"]
+        for check in OURS
+        if check not in ("recording", "plan-conformance")
+    )
 
 
 def test_a_result_reports_every_check_at_its_current_version(tmp_path: Path) -> None:
@@ -79,7 +87,7 @@ def test_a_result_reports_every_check_at_its_current_version(tmp_path: Path) -> 
     assert evaluate_evidence(base.GOOD, out) == 0
     checks = _load(out)["integrity"]["checks"]
     assert [(c["id"], c["version"]) for c in checks] == [
-        (c, "1.2.0" if c == "recording" else "1.1.0") for c in OURS
+        (c, "1.2.0" if c in ("recording", "plan-conformance") else "1.1.0") for c in OURS
     ]
 
 
@@ -97,11 +105,8 @@ PUBLISHED = {
     ("pins-not-checked", "pins"),
     ("pins-none-checked", "pins"),
     ("completeness-preconditions-unmet", "completeness"),
-    ("completeness-preconditions-unmet", "plan-conformance"),
     ("completeness-recording-listed-missing", "completeness"),
     ("completeness-recording-listed-missing", "recording"),
-    ("plan-conformance/no-lock", "plan-conformance"),
-    ("plan-conformance/lock-checked", "plan-conformance"),
     ("recording/not-checked", "recording"),
     ("recording/none-judged", "recording"),
     ("termination/simulation-broken", "termination"),
@@ -135,8 +140,10 @@ def test_every_published_1_1_0_example_gives_the_published_check(tmp_path: Path)
         document = _run_request(request, tmp_path / name.replace("/", "_"))
         for want in wanted:
             got = _check(document, want["id"])
-            ours = "1.2.0" if want["id"] == "recording" else "1.1.0"
+            ours = "1.2.0" if want["id"] in ("recording", "plan-conformance") else "1.1.0"
             assert got["version"] == ours, (name, want["id"])
+            if want["id"] == "plan-conformance":
+                continue
             if want["version"] == "1.1.0":
                 assert _comparable({**got, "version": "1.1.0"}) == _comparable(want), (
                     name,
@@ -293,7 +300,7 @@ def test_a_manifest_whose_preconditions_were_unmet_is_not_a_completeness_error(
     assert run["test_system_status"] == "INCONCLUSIVE" and "percentage" not in run
     assert run["success"] is False and run["conclusion"] == "INCONCLUSIVE"
     assert all(t["test_system_status"] == "COMPLETED" for t in document["integrity"]["trials"])
-    assert len(document["integrity"]["trials"]) == 3
+    assert len(document["integrity"]["trials"]) == 1
     assert base._validate(document) == []
 
 
@@ -335,18 +342,18 @@ def test_one_of_three_listed_recordings_missing_is_not_completed_and_not_100(
     folder = _evidence(tmp_path)
     media = tmp_path / "media"
     rec.build_media(media, folder)
-    (media / "mcap" / "trial-03.mcap").unlink()
+    (media / "mcap" / "recording.mcap").unlink()
     out = tmp_path / "result.json"
     assert evaluate_evidence(folder / "manifest.json", out, media) == 0
     document = _load(out)
     completeness_check = _check(document, "completeness")
-    assert _ids(completeness_check) == [("trial-03", "missing-recording")]
-    assert completeness_check["percentage"] == pytest.approx(100 * 2 / 3)
+    assert _ids(completeness_check) == [("hallway", "missing-recording")]
+    assert completeness_check["percentage"] == 0
     run = document["integrity"]["run"]
     assert (run["test_system_status"], run["conclusion"]) == ("ERROR", "INCONCLUSIVE")
-    assert run["percentage"] == pytest.approx(100 * 2 / 3)
+    assert run["percentage"] == 0
     statuses = {t["id"]: t["test_system_status"] for t in document["integrity"]["trials"]}
-    assert statuses == {"trial-01": "COMPLETED", "trial-02": "COMPLETED", "trial-03": "ERROR"}
+    assert statuses == {"hallway": "ERROR"}
     assert base._validate(document) == []
 
 
@@ -363,14 +370,13 @@ def test_a_trial_with_no_evidence_is_only_missing_trial(tmp_path: Path) -> None:
     folder = _evidence(tmp_path)
     media = tmp_path / "media"
     rec.build_media(media, folder)
-    (media / "mcap" / "trial-02.mcap").unlink()
     path = folder / "manifest.json"
     manifest = _load(path)
-    del manifest["trials"]["results"][1]
+    manifest["trial"]["path"] = "trials/hallway/missing.json"
     path.write_text(json.dumps(manifest), encoding="utf-8")
     out = tmp_path / "result.json"
     assert evaluate_evidence(path, out, media) == 0
-    assert _ids(_check(_load(out), "completeness")) == [("trial-02", "missing-trial")]
+    assert _ids(_check(_load(out), "completeness")) == [("hallway", "missing-trial")]
 
 
 # An inconsistent request is rejected: exit 2, no result.

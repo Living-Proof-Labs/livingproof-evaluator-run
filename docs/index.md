@@ -4,7 +4,7 @@ Evaluates run infrastructure and evidence suitability for judging robot capabili
 
 ## Start here
 
-The first slice is a completeness check on hallway evidence: planned trial
+The first slice is a completeness check on hallway evidence: the named trial's
 count versus observation files present, and declared digests matching. Four checks
 follow: `pins`, `plan-conformance`, `termination` and `recording`. It reports test-system status only. It never
 grades the robot. Later checks are added one
@@ -88,39 +88,27 @@ row per check, then each item a check did not check with its reason, then the se
 used. Failed rows come first. There are at most 50 rows; any overflow ends in one
 `More rows` row. A row list the contract would refuse exits 1 with nothing written.
 
-- `plan-conformance` 1.1.0: the trials that ran are the trials that were planned. It reads
-  structure only and never opens a trial file, so a missing or hash-mismatched trial file stays
-  a `completeness` finding and a `plan-conformance` finding carries no trial id. Every finding
-  is classified `test_system`; none carries a robot verdict.
+- `plan-conformance` 1.2.0: the plan and the lock agree on the command speed. It does not
+  compare a trial count. It reads structure only and never opens a trial file, so a missing or
+  hash-mismatched trial file stays a `completeness` finding and a `plan-conformance` finding
+  carries no trial id. Every finding is classified `test_system`; none carries a robot verdict.
 
 | Subject | Finding when it disagrees |
 | --- | --- |
-| `trials.count`, the number of `trials.results` entries, and the lock's `plan.trials.count`, each against `plan.trials.count` | `trial-count-mismatch` |
 | `plan.command_speed` against the lock's, when both record one | `command-speed-mismatch` |
-| each index 1 to N (N is the plan's trial count) | `index-missing` when no entry has it, `index-duplicate` when several do, `path-mismatch` when an entry's `path` is not `trials/trial-NN.json` for its own index |
-| each entry whose index is not an integer from 1 to N | `index-out-of-range` |
 
-The share is the subjects without a finding divided by all subjects, times 100. The subjects
-are the comparisons that were made: one per count compared, one for the command speed when it
-was compared, one per index 1 to N, and one per entry outside 1 to N. When the manifest embeds
-no lock, the lock comparisons are not made and are not counted, and the summary says
-`Not checked: the plan against the lock.` A command speed is compared only when both the plan
-and the lock record one.
+The share is 100 when that comparison agrees and 0 when it does not. A command speed is
+compared only when both the plan and the lock record one. With nothing to compare, the check
+is not applicable.
 
 A run whose preconditions are unmet runs no trials. The manifest then lists a precondition
-with `"met": false` (and no `"required": false`), `trials.results` is empty and the planned
-count stays at least 1. `plan-conformance` is **not applicable** (`applicable: false`, no
-percentage), not an error and not a pass. Evidence that cannot be compared (no plan trial
-count, no `trials.count`, `trials.results` not a list) is also not applicable, and the summary
-says what was missing. An entry that cannot be placed, such as an index that is a string, a
-boolean or a number with a fraction, or a path that is not text, is a finding and never an
-exception. `completeness` still reports a run with unmet preconditions by its own rule; this
-check does not change that.
+with `"met": false` (and no `"required": false`). `plan-conformance` is **not applicable**
+(`applicable: false`, no percentage), not an error and not a pass. `completeness` follows the
+same condition and does not report the named trial as missing.
 
-At 1.1.0 the check says what it left out in `not_checked` (required; empty when nothing was
-left out). With no lock in the evidence both lock comparisons are listed, `lock-trial-count` and
-`lock-command-speed`, with the reason `not-declared`; with a lock that records no command speed,
-`lock-command-speed` is listed alone. A check that is not applicable lists both.
+The check says what it left out in `not_checked` (required; empty when the speed was
+compared). With no command speed to compare, `lock-command-speed` is listed with the reason
+`not-declared`. Only version 1.2.0 is offered.
 
 On an evaluator request the evidence is `integrity.evidence["plan-conformance"]`, as the
 contract defines it. A request without it reports the check as not applicable. The check
@@ -137,8 +125,8 @@ version.
 
 | Where it is read | What |
 | --- | --- |
-| the trial's stop reason | `end` in the trial's observation file, `trials/trial-NN.json` |
-| the manifest's copy | `trials.results[].outcome` |
+| the trial's stop reason | `end` in the trial file at `trial.path` (`trials/<name>/trial.json`) |
+| how the trial executed | `trial.outcome`: `PASS`, `FAIL` or `ERROR` (livingproof-verifier 13); never a stop reason |
 | the plan's allowed list | `plan.allowed_stop_reasons` in the manifest, else the same key in the embedded lock's plan, else the default |
 
 The runner's words map to the contract's stop reasons: `crossed_exit` is `mission-done`,
@@ -161,7 +149,7 @@ No plan declares a list today, so the default applies to every run.
 | `missing-stop-reason` | the trial file has no `end`, or is not a JSON object |
 | `unknown-stop-reason` | the stop reason is outside the vocabulary, or is not text |
 | `disallowed-stop-reason` | the reason is in the vocabulary and the plan does not allow it |
-| `stop-reason-mismatch` | the observation and the manifest's `outcome` differ (a missing `outcome` is not a mismatch) |
+| `stop-reason-mismatch` | on a request only: the trial and `manifest_stop_reason` differ. A manifest has one record of the stop reason, `end`, so it is never raised there |
 
 Findings carry the trial id and never a verdict. The share is the judged trials without a
 finding over the judged trials; `time-limit` and `left-world` are clean endings here, and what
@@ -170,9 +158,27 @@ status: that stays with `completeness`, as in the contract's examples.
 
 On a manifest only the trials `completeness` found complete are judged, so a missing or
 hash-mismatched trial file stays a `completeness` finding and is not repeated. With no judged
-trial the check is not applicable. **What it cannot see:** an evidence manifest records no
-timeout, crash or killed process, so on a manifest `referrals` is always empty and a crash is
-only visible as a missing trial file (`completeness`). Recording them is
+trial the check is not applicable.
+
+**`trial.outcome` is how the trial executed, not its grade.** livingproof-verifier 13 writes
+`PASS` when the trial ran as planned (a completed closed loop, or an open-loop run that
+returned), `FAIL` for a closed-loop mission failure and `ERROR` when the trial could not run as
+planned. A completed trial that the evaluators grade FAIL still has `outcome` `PASS`; the run's
+grade is `run.json` `verdict`, which Run Integrity does not read. So `PASS` with a FAIL grade is
+judged like any other trial, on its `end`. `ERROR` is the trial not running as planned:
+`completeness` reports it once as `ended-by-crash` (with no other finding for the trial), and
+`termination` refers it there and is not applicable, with the note "The trial did not run as
+planned (outcome ERROR)." `FAIL` and `PASS` are judged on `end`. Only exactly `PASS`, `FAIL` and
+`ERROR` are accepted: an absent, unknown (for example `time_limit`) or differently cased (`pass`)
+outcome does not say the trial ran, so it is not read as `PASS`. It is the trial's one
+`completeness` finding, `missing-observations` ("Trial <name> records the outcome <value>, not
+PASS, FAIL or ERROR."; the contract's completeness categories are a closed list), the run is
+ERROR, the command exits 0, and `termination` does not judge the trial. The verifier runs no evaluator
+for a `FAIL` or `ERROR` trial today, so in a verifier run Run Integrity sees `PASS`.
+
+**What it cannot see:** apart from `outcome` `ERROR`, an evidence manifest records no timeout,
+crash or killed process, and nothing records a timeout, so on a manifest the only referral is an
+`ERROR` trial. Recording them is
 [livingproof-sim-mujoco#105](https://github.com/Living-Proof-Labs/livingproof-sim-mujoco/issues/105)
 and [capability-verifier#155](https://github.com/Living-Proof-Labs/capability-verifier/issues/155).
 On a `livingproof-evaluator-request` each trial carries its `termination`, `completeness`
@@ -199,13 +205,13 @@ it. A robot file that is not listed, is missing, or is not a usable MCAP is
 fails. The evidence manifest records neither, so the
 evaluator takes the artifact's directory as `--media DIR`. The runner re-runs each trial for its
 recording and keeps the file only if the observation hashes to the evidence's digest, which is why
-`observation_sha256` is the link back to `trials.results[].sha256`.
+`observation_sha256` is the link back to `trial.sha256`.
 
 | Where it is read | What |
 | --- | --- |
 | the recording | `DIR/<mcap.path>` for each trial `media.json` lists, read with the `mcap` package |
 | the size and digest it should have | `mcap.bytes` and `mcap.sha256` in `media.json` |
-| the observation it belongs to | `observation_sha256` in `media.json`, against `trials.results[].sha256` in the manifest |
+| the observation it belongs to | `observation_sha256` in `media.json`, against `trial.sha256` in the manifest |
 | the gap limit | `plan.recording.max_gap_seconds` in the manifest, else the same key in the embedded lock's plan. **No default.** |
 | the required channels | `plan.recording.required_channels`, else the lock's plan, else `/base_pose` and `/joint_states` (the two channels the media job always writes), and the summary says so |
 
@@ -229,8 +235,8 @@ contract's examples is a proposal that has not been approved, and nothing here u
 | `observation-link-mismatch` | `observation_sha256` in `media.json` differs from the run evidence |
 
 The share is the judged recordings without a finding over the judged recordings. A recording is
-judged when `media.json` lists a planned trial and its file is there and readable. Every other
-planned trial is listed in the check's `not_checked`, which is required at 1.1.0 and empty when
+judged when `media.json` lists the named trial and its file is there and readable. A named
+trial that was not judged is listed in the check's `not_checked`, which is required at 1.1.0 and empty when
 everything was judged:
 
 | Reason | When |
@@ -256,9 +262,11 @@ for a malformed request. A known version with a sound body and no declared gap l
 applicable, not refused. A media directory with no `media.json` at all is also not applicable, as
 it was. At recording 1.0.0, which predates this rule, a broken `media.json` stays not applicable.
 
-An evidence manifest with no integer `plan.trials.count` or `trials.count` has no planned trial
-to judge, so it is refused the same way: exit 2, `livingproof-evaluator-run: evidence manifest has
-no plan.trials.count or trials.count; no result written` on stderr, and no result.
+Run Integrity reads no trial count. livingproof-verifier 13 records the run's one trial as
+`trial: {name, path, sha256, outcome}` and drops the planned and recorded counts, and a manifest
+without them is judged on its named trial. A manifest that names no trial (a verifier run without
+a simulator records the configured manifest as it is) is not refused: it is the contract's
+`missing-trial-name` finding, a schema-valid ERROR result, exit 0.
 
 With nothing judged, or no media, the check is not applicable: it reports no percentage and no
 `limits`, and `not_checked` is empty. A run with no media passes as it did before this check, and

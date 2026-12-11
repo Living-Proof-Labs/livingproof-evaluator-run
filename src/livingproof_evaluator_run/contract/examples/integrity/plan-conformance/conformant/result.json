@@ -70,11 +70,12 @@
     "checks": [
       {
         "id": "plan-conformance",
-        "version": "1.0.0",
+        "version": "1.2.0",
         "applicable": true,
         "success": true,
         "percentage": 100.0,
-        "findings": []
+        "findings": [],
+        "not_checked": []
       }
     ]
   }

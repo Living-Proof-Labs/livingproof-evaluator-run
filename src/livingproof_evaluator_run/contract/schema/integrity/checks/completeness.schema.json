@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/checks/completeness.schema.json",
   "title": "completeness 1.1.0",
-  "description": "Every planned trial has a recording and observations, neither missing, truncated, nor empty, and the trial ended on its own. percentage is 100 times the number of complete planned trials divided by the number of planned trials. A planned trial with no evidence is missing-trial. This check's findings are test-system findings. The recordings it reads are the ones the manifest lists: a listed recording that is missing is missing-recording, a truncated one is truncated-recording, and an empty one is empty-recording, so a run with a listed recording missing is never complete and never reads COMPLETED and 100. A remark in a summary does not replace the finding. Version 1.1.0 follows plan-conformance's applicability: when the run's preconditions were unmet (evidence['plan-conformance'].preconditions.met is false) the run ran no trials, the check is not applicable, and a planned trial is not reported as missing. When the preconditions are met or not stated, it judges as in 1.0.0. Version 1.0.0, which stays valid, is always applicable.",
+  "description": "The named trial has a recording and observations, neither missing, truncated, nor empty, and the trial ended on its own. On an evidence manifest the subject is trial.name. percentage is 100 when that trial is complete and 0 when it is not. A manifest with no trial or an empty trial.name is missing-trial-name and that finding has no trial id. A named trial with no evidence file is missing-trial. This check's findings are test-system findings. The recording it reads is the one the manifest lists: a listed recording that is missing is missing-recording, a truncated one is truncated-recording, and an empty one is empty-recording, so a named trial with a listed recording missing is never complete and never reads COMPLETED and 100. A remark in a summary does not replace the finding. Version 1.1.0 follows plan-conformance's applicability: when the run's preconditions were unmet (evidence['plan-conformance'].preconditions.met is false) the run ran no trials, the check is not applicable, and the named trial is not reported as missing. A missing name is still a finding. When the preconditions are met or not stated, it judges the named trial. Version 1.0.0, which stays valid, is always applicable. On a request, the subjects are the trials the request names.",
   "allOf": [
     {
       "$ref": "https://github.com/Living-Proof-Labs/livingproof-evaluator-run/schema/integrity/result.schema.json#/$defs/check"
@@ -14,10 +14,16 @@
     "version": {"enum": ["1.0.0", "1.1.0"]},
     "findings": {
       "items": {
-        "required": ["trial_id"],
+        "if": {
+          "properties": {"category": {"const": "missing-trial-name"}},
+          "required": ["category"]
+        },
+        "then": {"properties": {"trial_id": false}},
+        "else": {"required": ["trial_id"]},
         "properties": {
           "category": {
             "enum": [
+              "missing-trial-name",
               "missing-trial",
               "missing-recording",
               "missing-observations",
