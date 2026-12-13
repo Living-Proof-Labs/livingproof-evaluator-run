@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:5.0.3-development@sha256:d530a2fea05942b7e22621e2aca7be580a94417e6443da015ae3f226d5ebae4d
+      image: ghcr.io/living-proof-labs/livingproof:12.2.0-development@sha256:cabe682a3d7e6f2c937afbe5834bfe5b5ca5150035cf8aa031bbbddd84c73dfd
       options: --user root
     defaults:
       run:
@@ -187,13 +187,13 @@ jobs:
           docker build --file tools/smoke/Dockerfile --tag "$IMAGE" smoke-image
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@23c06b70be71078435da57cf59d4fd77a5f62467 # v5.0.3
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@1a413b8a71cdda7279b61837b13aea4005993f03 # v12.2.0
         with:
           step: setup-shim
           image: ${{ env.IMAGE }}
       - name: Run verify-action with the G1 robot and this commit's Run Integrity
         id: verify
-        uses: Living-Proof-Labs/verify-action@1de127650a7ee23862e70c6fd5cdda26628f0601 # v1.3.0
+        uses: Living-Proof-Labs/verify-action@605e90362e025169161b23b29beeb475971e4498 # v1.4.1
         with:
           config: smoke-g1/verifier/verifier.json
           output: ${{ runner.temp }}/smoke-results
@@ -221,7 +221,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@23c06b70be71078435da57cf59d4fd77a5f62467 # v5.0.3
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@1a413b8a71cdda7279b61837b13aea4005993f03 # v12.2.0
     permissions:
       contents: read
       actions: read
@@ -294,7 +294,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:5.0.3-development@sha256:d530a2fea05942b7e22621e2aca7be580a94417e6443da015ae3f226d5ebae4d
+      image: ghcr.io/living-proof-labs/livingproof:12.2.0-development@sha256:cabe682a3d7e6f2c937afbe5834bfe5b5ca5150035cf8aa031bbbddd84c73dfd
       options: --user root
     defaults:
       run:
