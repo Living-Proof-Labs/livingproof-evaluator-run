@@ -4,7 +4,7 @@
 # the runner's tools are not used. Renovate keeps this pin on the latest released image.
 services:
   packaging:
-    image: ghcr.io/living-proof-labs/livingproof:5.0.3-development@sha256:d530a2fea05942b7e22621e2aca7be580a94417e6443da015ae3f226d5ebae4d
+    image: ghcr.io/living-proof-labs/livingproof:12.2.0-development@sha256:cabe682a3d7e6f2c937afbe5834bfe5b5ca5150035cf8aa031bbbddd84c73dfd
     environment:
       HOME: /tmp/home
       UV_CACHE_DIR: /tmp/run-uv-cache
