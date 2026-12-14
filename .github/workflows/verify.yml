@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:16.0.1-development@sha256:55c5e6f776cddebd66cce9fae5af7d3d7cd613050a716f1ea03f6162d580b697
+      image: ghcr.io/living-proof-labs/livingproof:16.1.0-development@sha256:7e28c1fcbc02a82b419bf75a19481a6657532425a2c7f2949e1d7492d8838221
       options: --user root
     defaults:
       run:
@@ -192,7 +192,7 @@ jobs:
           docker build --file tools/smoke/Dockerfile --tag "$IMAGE" smoke-image
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@99e40377e7886a707c4004197fa19ef26dc57afd # v16.0.1
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@bc762bbf9e714654cec8a0979ac0e459ec898c31 # v16.1.0
         with:
           step: setup-shim
           image: ${{ env.IMAGE }}
@@ -226,7 +226,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@99e40377e7886a707c4004197fa19ef26dc57afd # v16.0.1
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@bc762bbf9e714654cec8a0979ac0e459ec898c31 # v16.1.0
     permissions:
       contents: read
       actions: read
@@ -300,7 +300,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:16.0.1-development@sha256:55c5e6f776cddebd66cce9fae5af7d3d7cd613050a716f1ea03f6162d580b697
+      image: ghcr.io/living-proof-labs/livingproof:16.1.0-development@sha256:7e28c1fcbc02a82b419bf75a19481a6657532425a2c7f2949e1d7492d8838221
       options: --user root
     defaults:
       run:
