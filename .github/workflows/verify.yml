@@ -38,6 +38,7 @@ jobs:
       version: ${{ steps.package.outputs.version }}
       wheel-name: ${{ steps.package.outputs.wheel-name }}
       wheel-sha256: ${{ steps.package.outputs.wheel-sha256 }}
+      smoke-image-ref: ${{ steps.smoke-image.outputs.ref }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -47,6 +48,12 @@ jobs:
           persist-credentials: false
       - name: Trust the workspace checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Read the digest-pinned smoke base image
+        id: smoke-image
+        run: |
+          set -euo pipefail
+          ref=$(python tools/smoke/runtime_constraints.py image-ref tools/smoke/Dockerfile)
+          printf 'ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
       - name: Build wheel, source archive and checksums
         id: package
         uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@308f1e5f4990069a4646dcc663a07b7f84f59241 # v1.3.0
@@ -159,7 +166,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - name: Check out the hallway fixture from the bundled G1 release
+      # Only the hallway document comes from this checkout; the robot executable is in the image.
+      - name: Check out the versioned G1 hallway fixture
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Living-Proof-Labs/livingproof-unitree-g1
@@ -224,7 +232,7 @@ jobs:
       actions: read
     with:
       candidate-artifact: ${{ needs.package-candidate.outputs.artifact-name }}
-      image-ref: ghcr.io/living-proof-labs/livingproof:16.0.0@sha256:39fbe74e938e54ea1a8c91eff0f03599625bcd558e2ed651e26553709e59405e
+      image-ref: ${{ needs.package-candidate.outputs.smoke-image-ref }}
       summary-label: Run Integrity candidate
       artifact-prefix: run-integrity-candidate
   verification-gate:

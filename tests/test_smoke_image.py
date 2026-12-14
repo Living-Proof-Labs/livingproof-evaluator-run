@@ -48,16 +48,42 @@ def test_candidate_install_uses_constraints_without_reinstalling_the_runtime() -
     assert "/tmp/smoke/g1/" not in dockerfile
 
 
-def test_required_smoke_and_optional_matrix_use_the_same_image_and_config_revision() -> None:
+def test_optional_matrix_uses_the_smoke_dockerfile_pin() -> None:
     dockerfile = (ROOT / "tools/smoke/Dockerfile").read_text(encoding="utf-8")
-    image = next(
-        line.removeprefix("FROM ") for line in dockerfile.splitlines() if line.startswith("FROM ")
-    )
+    workflow = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
+    assert helper.image_ref(dockerfile) not in workflow  # only the Dockerfile contains the pin
+    assert "image-ref: ${{ needs.package-candidate.outputs.smoke-image-ref }}" in workflow
+    assert "smoke-image-ref: ${{ steps.smoke-image.outputs.ref }}" in workflow
+    assert "runtime_constraints.py image-ref tools/smoke/Dockerfile" in workflow
+
+
+@pytest.mark.parametrize("version", ["16.0.0", "16.0.1"])
+def test_image_ref_follows_dockerfile_pin_changes(version: str) -> None:
+    image = f"ghcr.io/living-proof-labs/livingproof:{version}@sha256:{'a' * 64}"
+    assert helper.image_ref(f"FROM {image}\nCOPY candidate/ /tmp/") == image
+
+
+@pytest.mark.parametrize(
+    "dockerfile",
+    [
+        "FROM ghcr.io/living-proof-labs/livingproof:16.0.0",
+        f"FROM ghcr.io/living-proof-labs/livingproof:16.0.0-development@sha256:{'a' * 64}",
+        f"FROM ghcr.io/living-proof-labs/livingproof:16.0.0@sha256:{'a' * 64}\nFROM other:latest",
+    ],
+)
+def test_image_ref_refuses_unpinned_development_or_ambiguous_bases(dockerfile: str) -> None:
+    with pytest.raises(ValueError, match="one digest-pinned Living Proof runtime FROM"):
+        helper.image_ref(dockerfile)
+
+
+def test_required_smoke_keeps_its_named_config_and_exact_candidate_evidence() -> None:
     workflow = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
     config = json.loads((ROOT / "tools/smoke/verifier.json").read_text(encoding="utf-8"))
-    assert f"image-ref: {image}" in workflow
     assert "cp tools/smoke/verifier.json smoke-g1/verifier/run-integrity.json" in workflow
     assert "config: smoke-g1/verifier/run-integrity.json" in workflow
     assert config["format"] == "livingproof-verifier-config/2.0.0"
     assert "evidence_manifest" not in config["trial"]
     assert config["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
+    assert "artifact-ids: ${{ needs.package-candidate.outputs.artifact-id }}" in workflow
+    assert "VERSION: ${{ needs.package-candidate.outputs.version }}" in workflow
+    assert 'tools/smoke_proof.py --run-json "$RUN_JSON" --version "$VERSION"' in workflow
