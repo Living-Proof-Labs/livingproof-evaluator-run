@@ -58,3 +58,8 @@ def test_the_command_refuses_unknown_use() -> None:
     )
     assert done.returncode == 2
     assert done.stderr.startswith("usage:")
+
+
+def test_smoke_dockerfile_uses_image_verifier() -> None:
+    dockerfile = (ROOT / "tools/smoke/Dockerfile").read_text(encoding="utf-8")
+    assert "livingproof-verifier" not in dockerfile
