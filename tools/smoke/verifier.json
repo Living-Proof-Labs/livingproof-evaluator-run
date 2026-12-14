@@ -1,0 +1,12 @@
+{
+  "format": "livingproof-verifier-config/2.0.0",
+  "trial": {
+    "name": "unitree-g1-stock-mujoco-hallway",
+    "duration_s": 0.2,
+    "world": {
+      "document": "hallway-open.json",
+      "id": "hallway-open",
+      "version": "0.1.0"
+    }
+  }
+}

@@ -116,7 +116,6 @@ def test_system_test_is_non_required_and_uses_pinned_shared_workflow():
     assert "name: system-test (not required)" in system
     assert "needs: [package-candidate]" in system
     assert "candidate-artifact: ${{ needs.package-candidate.outputs.artifact-name }}" in system
-    assert "image-ref:" not in system
     use = re.search(
         r"^    uses: Living-Proof-Labs/livingproof/\.github/workflows/system-test\.yml@([0-9a-f]{40}) # v\d+\.\d+\.\d+$",
         system,

@@ -38,6 +38,7 @@ jobs:
       version: ${{ steps.package.outputs.version }}
       wheel-name: ${{ steps.package.outputs.wheel-name }}
       wheel-sha256: ${{ steps.package.outputs.wheel-sha256 }}
+      smoke-image-ref: ${{ steps.smoke-image.outputs.ref }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -47,6 +48,12 @@ jobs:
           persist-credentials: false
       - name: Trust the workspace checkout
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Read the digest-pinned smoke base image
+        id: smoke-image
+        run: |
+          set -euo pipefail
+          ref=$(python tools/smoke/runtime_constraints.py image-ref tools/smoke/Dockerfile)
+          printf 'ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
       - name: Build wheel, source archive and checksums
         id: package
         uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@308f1e5f4990069a4646dcc663a07b7f84f59241 # v1.3.0
@@ -137,8 +144,8 @@ jobs:
       plan-attempt: ${{ needs.version.outputs.run-attempt }}
   smoke:
     name: Run Integrity smoke
-    # One verify-action run of the pinned G1 (v4.0.4) in MuJoCo, with this commit's candidate
-    # Run Integrity wheel and livingproof-verifier 13.0.0 in the released Living Proof image
+    # One verify-action run of the released image's G1 and MuJoCo, with this commit's
+    # candidate Run Integrity wheel and the image's matching Verifier and CLI
     # (tools/smoke/Dockerfile), then tools/smoke_proof.py. The proof needs Run Integrity at the
     # candidate's version, a 2.x result valid against the contract, and a status for each of
     # the five checks. A check that grades FAIL is a status, not a failed smoke.
@@ -159,11 +166,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - name: Check out the pinned G1 (v4.0.4)
+      # Only the hallway document comes from this checkout; the robot executable is in the image.
+      - name: Check out the versioned G1 hallway fixture
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Living-Proof-Labs/livingproof-unitree-g1
-          ref: 9877c8a59856c3fe9b00278f9ebaf8cf75c89f1e
+          ref: 6298779f888ccd164e877c4483b0634c5dad8fc6 # v5.0.6
           path: smoke-g1
           persist-credentials: false
           fetch-depth: 0
@@ -174,28 +182,25 @@ jobs:
           artifact-ids: ${{ needs.package-candidate.outputs.artifact-id }}
           path: smoke-image/candidate
           merge-multiple: true
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: '3.12.16'
       - name: Build the smoke image
         env:
           IMAGE: livingproof-run-integrity-smoke:${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          python -m pip wheel --no-deps --wheel-dir smoke-image/g1 ./smoke-g1
-          cp tools/smoke/refresh_g1_runtime.py smoke-image/
+          cp tools/smoke/runtime_constraints.py smoke-image/
+          cp tools/smoke/verifier.json smoke-g1/verifier/run-integrity.json
           docker build --file tools/smoke/Dockerfile --tag "$IMAGE" smoke-image
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@1a413b8a71cdda7279b61837b13aea4005993f03 # v12.2.0
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@99e40377e7886a707c4004197fa19ef26dc57afd # v16.0.1
         with:
           step: setup-shim
           image: ${{ env.IMAGE }}
       - name: Run verify-action with the G1 robot and this commit's Run Integrity
         id: verify
-        uses: Living-Proof-Labs/verify-action@605e90362e025169161b23b29beeb475971e4498 # v1.4.1
+        uses: Living-Proof-Labs/verify-action@a0b7dd28b06095ae45e0c4a822a1c5d843771abe # v1.5.2
         with:
-          config: smoke-g1/verifier/verifier.json
+          config: smoke-g1/verifier/run-integrity.json
           output: ${{ runner.temp }}/smoke-results
           evaluators: ${{ github.workspace }}/livingproof-evaluator.json
           robot: g1
@@ -221,12 +226,13 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@1a413b8a71cdda7279b61837b13aea4005993f03 # v12.2.0
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@99e40377e7886a707c4004197fa19ef26dc57afd # v16.0.1
     permissions:
       contents: read
       actions: read
     with:
       candidate-artifact: ${{ needs.package-candidate.outputs.artifact-name }}
+      image-ref: ${{ needs.package-candidate.outputs.smoke-image-ref }}
       summary-label: Run Integrity candidate
       artifact-prefix: run-integrity-candidate
   verification-gate:

@@ -25,8 +25,8 @@ dev = [
     # integrity payload to this package; 2.0.1 rejects our own results.
     "livingproof-evaluator>=3.0.0",
     # tools/smoke_proof.py checks the verify-action run folder (schema, sha256, paths, symlinks)
-    # with its conformance_problems. 2.1.0 is the first release that has it; 2.0.1 does not.
-    "livingproof-results>=2.1.0",
+    # with its conformance_problems. 3.2.0 understands the world metadata emitted by Verifier 18.
+    "livingproof-results>=3.2.0",
     "pytest>=9.2.0",
     "ruff>=0.14.14",
 ]

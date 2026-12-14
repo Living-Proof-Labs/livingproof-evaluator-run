@@ -25,10 +25,10 @@ build and verify the Pages tar from the release's version and commit. It then
 checks the stable release and current `main` inside the deployment lock and
 deploys that tar. A main run with no release due does not build or deploy.
 
-The Run Integrity smoke records one verify-action run of the pinned Unitree G1
-(v4.0.4, whose manifest declares no trial count) in MuJoCo with livingproof-verifier
-13.0.0 and this commit's candidate
-Run Integrity wheel, and uploads the run folder as
+The Run Integrity smoke records one verify-action run of the released Living
+Proof image's Unitree G1, MuJoCo, and Verifier with this commit's candidate Run
+Integrity wheel. Verifier generates the manifest for the named hallway trial;
+the smoke uploads the run folder as
 `run-integrity-smoke-results-<run>-<attempt>` (14 days). `tools/smoke_proof.py`
 then requires Run Integrity at the candidate's version, a
 `livingproof-evaluator-result/2.x` result that matches the contract, and a
