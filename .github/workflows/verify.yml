@@ -394,7 +394,7 @@ jobs:
           printf '%s  SHA256SUMS\n' "$CHECKSUM_DIGEST" | sha256sum --check --strict
           sha256sum --check --strict SHA256SUMS
       - name: Publish verified distributions and verify anonymous downloads
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@77b609ca17fc055e8d92a035d066d000d007394a # v10.0.13
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@9843ad8d173f8678ca02213a48a0f71f6b5017cc # v10.0.14
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           asset-policy: strict
