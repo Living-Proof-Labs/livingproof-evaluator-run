@@ -367,7 +367,7 @@ def test_contract_pins_examples_give_the_example_findings(tmp_path: Path, name: 
     if want["version"] == "1.1.0":
         # Only the summary text is ours.
         strip = lambda c: {
-            **c,
+            **{k: v for k, v in c.items() if k not in {"title", "description", "summary"}},
             "findings": [{k: v for k, v in f.items() if k != "summary"} for f in c["findings"]],
         }
         assert strip(got) == strip(want)

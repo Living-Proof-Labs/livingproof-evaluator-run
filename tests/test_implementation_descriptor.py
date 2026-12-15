@@ -89,7 +89,12 @@ def _expand(arguments: list, values: dict[str, str]) -> list[str]:
 
 def _run(manifest: Path, result: Path, media: Path | None) -> subprocess.CompletedProcess[str]:
     descriptor = _descriptor()
-    values = {"evidence_manifest": str(manifest), "result": str(result)}
+    result.parent.mkdir(parents=True, exist_ok=True)
+    values = {
+        "evidence_manifest": str(manifest),
+        "result": str(result),
+        "result_dir": str(result.parent),
+    }
     if media is not None:
         values["media_dir"] = str(media)
     argv = _expand(descriptor["arguments"], values)

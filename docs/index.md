@@ -13,7 +13,12 @@ at a time; see [issue 3](https://github.com/Living-Proof-Labs/livingproof-evalua
 ```bash
 python -m livingproof_evaluator_run evidence/manifest.json --out result.json
 python -m livingproof_evaluator_run evidence/manifest.json --media media --out result.json
+python -m livingproof_evaluator_run evidence/manifest.json --media media --out out_dir
 ```
+
+Passing a directory path to `--out` writes `result.json` and, when a readable
+recording was checked, the companion `recording-timeline.svg` sidecar for the
+Run Integrity report view.
 
 `--media` is the media job's artifact (`media.json` and `mcap/`) and is optional. See
 `recording` below.

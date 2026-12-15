@@ -9,7 +9,7 @@
     "{evidence_manifest}",
     {"if": "media_dir", "then": ["--media", "{media_dir}"]},
     "--out",
-    "{result}"
+    "{result_dir}"
   ],
   "exit_codes": {"0": "result", "2": "refused"},
   "result": "livingproof-evaluator-result/2.0.0"

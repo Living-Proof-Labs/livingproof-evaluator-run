@@ -158,6 +158,9 @@ def test_good_run_conforms(tmp_path: Path) -> None:
         "percentage": 100,
         "findings": [],
         "not_checked": [],
+        "title": "Plan conforms to the lock",
+        "description": "Checks that the plan's command speed matches the verification lock.",
+        "summary": "The plan and the lock agree on the command speed.",
     }
     assert document["integrity"]["run"]["test_system_status"] == "COMPLETED"
     assert "conclusion" not in document["integrity"]["run"]
@@ -297,6 +300,9 @@ def test_unmet_preconditions_are_not_applicable(tmp_path: Path) -> None:
         "success": True,
         "findings": [],
         "not_checked": [],
+        "title": "Plan conforms to the lock",
+        "description": "Checks that the plan's command speed matches the verification lock.",
+        "summary": "Not checked: the run's preconditions were unmet and it ran no trials.",
     }
     # Not an error: the check itself neither fails the run nor lowers its percentage.
     assert base._validate(document) == []
@@ -572,7 +578,13 @@ def _current(request: dict) -> dict:
 def test_the_contract_examples_give_the_contract_check(name: str, tmp_path: Path) -> None:
     request = _request(name)
     document = _run_request(request, tmp_path)
-    assert _check(document) == _current(request)
+    got = _check(document)
+    assert isinstance(got.get("title"), str) and got["title"]
+    assert isinstance(got.get("description"), str) and got["description"]
+    assert isinstance(got.get("summary"), str) and got["summary"]
+    assert {
+        k: v for k, v in got.items() if k not in {"title", "description", "summary"}
+    } == _current(request)
     assert base._validate(document) == []
 
 
