@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
         "--out",
         type=Path,
         required=True,
-        help="Path for the livingproof-evaluator-result/2.0.0 document",
+        help="Output JSON file path or directory for result.json and view artifacts",
     )
     parser.add_argument(
         "--media",

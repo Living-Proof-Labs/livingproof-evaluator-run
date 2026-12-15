@@ -147,6 +147,15 @@ def test_a_clean_run_with_media_passes(tmp_path: Path) -> None:
         "limits": {"max_gap_seconds": LIMIT},
         "findings": [],
         "not_checked": [],
+        "title": "Recordings are usable",
+        "description": (
+            "Checks that every required channel recorded messages without gaps over the limit "
+            "or backwards timestamps."
+        ),
+        "summary": (
+            "Every recording read is a usable MCAP file that matches media.json,"
+            f" with no gap over {LIMIT} s."
+        ),
     }
     assert document["integrity"]["run"]["success"] is True
     assert base._validate(document) == []
@@ -162,6 +171,12 @@ def test_no_media_is_not_applicable(tmp_path: Path) -> None:
         "success": True,
         "findings": [],
         "not_checked": [],
+        "title": "Recordings are usable",
+        "description": (
+            "Checks that every required channel recorded messages without gaps over the limit "
+            "or backwards timestamps."
+        ),
+        "summary": "Not checked: no recording directory was provided.",
     }
     assert document["integrity"]["run"]["percentage"] == 100
     # No media directory at all is not a finding about the run, so the card carries no note.
@@ -948,9 +963,16 @@ def test_the_contract_examples_give_the_contract_checks(name: str, tmp_path: Pat
     document = _run_request(request, tmp_path)
     expected = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
     for check in _checks(expected):
-        assert _check(document, check["id"]) == _as_1_1_0(check, request)
+        got = _check(document, check["id"])
+        assert isinstance(got.get("title"), str) and got["title"]
+        assert isinstance(got.get("description"), str) and got["description"]
+        assert isinstance(got.get("summary"), str) and got["summary"]
+        stripped = {k: v for k, v in got.items() if k not in {"title", "description", "summary"}}
+        assert stripped == _as_1_1_0(check, request)
     assert document["integrity"]["trials"] == expected["integrity"]["trials"]
-    assert document["integrity"]["run"] == expected["integrity"]["run"]
+    run = document["integrity"]["run"]
+    assert isinstance(run.get("summary"), str) and run["summary"]
+    assert {k: v for k, v in run.items() if k != "summary"} == expected["integrity"]["run"]
     assert base._validate(document) == []
 
 
@@ -1021,6 +1043,12 @@ def test_a_request_without_recording_evidence_is_not_applicable(tmp_path: Path) 
         "success": True,
         "findings": [],
         "not_checked": [],
+        "title": "Recordings are usable",
+        "description": (
+            "Checks that every required channel recorded messages without gaps over the limit "
+            "or backwards timestamps."
+        ),
+        "summary": "Not checked: the request carries no recording evidence.",
     }
 
 

@@ -138,9 +138,10 @@ def prove(run_json: Path, version: str) -> dict:
     listed = {
         a.get("path"): a
         for a in run.get("artifacts") or []
-        if a.get("role") == "evaluator-result" and a.get("evaluator") == EVALUATOR_ID
+        if a.get("role") == "evaluator-result"
+        and (a.get("producer") == EVALUATOR_ID or a.get("evaluator") == EVALUATOR_ID)
     }
-    paths = entry.get("artifacts") or []
+    paths = entry["artifacts"] if "artifacts" in entry else list(listed)
     if not paths:
         raise ProofError("Run Integrity wrote no result")
     results = []

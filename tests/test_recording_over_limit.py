@@ -38,7 +38,9 @@ def test_the_published_over_limit_example_gives_the_published_check(tmp_path: Pa
         c for c in _load(EXAMPLE / "result.json")["integrity"]["checks"] if c["id"] == "recording"
     ]
     (got,) = [c for c in document["integrity"]["checks"] if c["id"] == "recording"]
-    assert got == want[0]
+    assert {k: v for k, v in got.items() if k not in {"title", "description", "summary"}} == want[0]
+    for field in ("title", "description", "summary"):
+        assert isinstance(got[field], str) and got[field].strip()
     completeness = next(c for c in document["integrity"]["checks"] if c["id"] == "completeness")
     assert not any(f["category"] == "truncated-recording" for f in completeness["findings"])
     assert rt.base._validate(document) == []

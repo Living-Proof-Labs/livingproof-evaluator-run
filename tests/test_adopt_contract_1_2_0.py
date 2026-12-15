@@ -118,9 +118,9 @@ def _examples() -> list[Path]:
 
 
 def _comparable(check: dict) -> dict:
-    """The check without the summary text, which is the producer's own wording."""
+    """The check without the summary/presentation text, which is the producer's own wording."""
     return {
-        **check,
+        **{k: v for k, v in check.items() if k not in {"title", "description", "summary"}},
         "findings": [{k: v for k, v in f.items() if k != "summary"} for f in check["findings"]],
     }
 
@@ -164,7 +164,9 @@ def test_the_published_1_1_0_examples_give_the_published_run_and_trial_statuses(
     expected = _load(EXAMPLES / name / "result.json")["integrity"]
     document = _run_request(request, tmp_path)
     assert document["integrity"]["trials"] == expected["trials"]
-    assert document["integrity"]["run"] == expected["run"]
+    run = document["integrity"]["run"]
+    assert isinstance(run.get("summary"), str) and run["summary"]
+    assert {k: v for k, v in run.items() if k != "summary"} == expected["run"]
 
 
 # completeness on the request path: the recording and observation states a trial reports.
@@ -288,12 +290,16 @@ def test_a_manifest_whose_preconditions_were_unmet_is_not_a_completeness_error(
     out = tmp_path / "result.json"
     assert evaluate_evidence(UNMET / "manifest.json", out) == 0
     document = _load(out)
-    assert _check(document, "completeness") == {
+    comp = _check(document, "completeness")
+    assert comp == {
         "id": "completeness",
         "version": "1.1.0",
         "applicable": False,
         "success": True,
         "findings": [],
+        "title": "Trial evidence is complete",
+        "description": "Checks that every planned trial finished and wrote its observation and recording files.",
+        "summary": "Not checked: the run's preconditions were unmet and it ran no trials.",
     }
     run = document["integrity"]["run"]
     # Nothing applied to this run (livingproof-evaluator#38, result format 1.2.0): not graded.

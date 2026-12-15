@@ -158,6 +158,7 @@ class Outcome:
     # The channels the check required, and whether the evaluator chose them because the plan
     # declared none (the same decision that adds the "required channels are the default" note).
     required_channels: list[str] | None = None
+    reason: str | None = None
     channels_are_default: bool = False
 
     @property
@@ -340,6 +341,7 @@ def _not_applicable(
         notes=[*(notes or []), f"Not checked: recording, {reason}."],
         version=version,
         not_checked=None if version == "1.0.0" else (not_checked or []),
+        reason=reason,
     )
 
 
@@ -743,7 +745,12 @@ def from_evidence(
     if read is None:
         # No media directory is not a finding about this run, so it adds no note: a note on every
         # run without media would push a pass sentence off the 400-character card.
-        return Outcome(False, version=version, not_checked=None if old else [])
+        return Outcome(
+            False,
+            version=version,
+            not_checked=None if old else [],
+            reason="no recording directory was provided",
+        )
     name = trial["name"] if trial else None
     ids = [name] if name else []
     if read.problem:
