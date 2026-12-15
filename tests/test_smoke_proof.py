@@ -273,3 +273,47 @@ def test_the_command_exits_non_zero_on_a_refused_proof(tmp_path: Path) -> None:
     )
     assert bad.returncode == 1
     assert bad.stderr.startswith("Run Integrity smoke proof failed:")
+
+
+def test_results_4x_producer_schema_with_svg_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Results 4.x moves artifact ownership onto artifacts[*].producer and drops entry.artifacts."""
+    run_json = _run(tmp_path)
+    run = json.loads(run_json.read_text(encoding="utf-8"))
+    run["format"] = "livingproof-run-result/2.0.0"
+    del run["evaluators"][0]["artifacts"]
+    result_artifact = dict(run["artifacts"][0])
+    result_artifact["producer"] = result_artifact.pop("evaluator")
+    result_artifact["media_type"] = "application/json"
+    result_artifact["title"] = "Run Integrity result"
+    result_artifact["description"] = "Raw integrity result document."
+    result_artifact.pop("id", None)
+    result_artifact.pop("trial", None)
+    svg_path = tmp_path / "evaluators/livingproof-run-integrity/output/recording-timeline.svg"
+    svg_path.parent.mkdir(parents=True, exist_ok=True)
+    svg_path.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>\n", encoding="utf-8")
+    svg_rel = svg_path.relative_to(tmp_path).as_posix()
+    run["artifacts"] = [
+        result_artifact,
+        {
+            "path": svg_rel,
+            "sha256": "0" * 64,
+            "media_type": "image/svg+xml",
+            "size_bytes": svg_path.stat().st_size,
+            "title": "Recording over time",
+            "description": "Recording timeline across trial time.",
+            "role": "evaluator-output",
+            "producer": "livingproof-run-integrity",
+        },
+    ]
+    run_json.write_text(json.dumps(run), encoding="utf-8")
+    monkeypatch.setattr(proof, "conformance_problems", lambda root: [])
+    proved = proof.prove(run_json, VERSION)
+    assert proved["checks"] == {
+        "completeness": "COMPLETED",
+        "pins": "COMPLETED",
+        "plan-conformance": "COMPLETED",
+        "termination": "COMPLETED",
+        "recording": "NOT_APPLICABLE",
+    }

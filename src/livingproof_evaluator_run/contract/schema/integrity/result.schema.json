@@ -74,6 +74,11 @@
           "maximum": 100,
           "description": "The minimum percentage among applicable reported checks. Absent when every reported check is not applicable (status INCONCLUSIVE, result format 1.2.0). Results at format 1.0.0 and 1.1.0 report 100 in that case."
         },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Plain one-sentence summary of the run's integrity status for reports."
+        },
         "verdict": false,
         "grade": false,
         "pass": false,
@@ -294,6 +299,21 @@
             }
           },
           "description": "Only recording reports limits, and only when it is applicable. It states the limit the check judged against. The limit is declared in the evidence and is not fixed by the contract, so the result says which one was used."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Plain display title of what this check verifies."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Plain sentence explaining what this check verifies."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Plain sentence summarizing the outcome of this check."
         },
         "verdict": false,
         "grade": false,

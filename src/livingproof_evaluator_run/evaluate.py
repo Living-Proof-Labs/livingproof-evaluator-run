@@ -22,6 +22,7 @@ from livingproof_evaluator_run import (
     recording,
     rows,
     termination,
+    timeline,
 )
 from livingproof_evaluator_run.identity import (
     DESCRIPTOR_KIND,
@@ -69,6 +70,31 @@ class Report:
     # The passed-row detail when it should differ from success_copy (the recordings
     # row omits the gap, which has its own settings row). None means use success_copy.
     pass_detail: str | None = None
+    not_applicable_reason: str | None = None
+
+
+_CHECK_META: dict[str, tuple[str, str]] = {
+    "completeness": (
+        "Trial evidence is complete",
+        "Checks that every planned trial finished and wrote its observation and recording files.",
+    ),
+    "pins": (
+        "Runner, world and settings match the lock",
+        "Checks that recorded pin digests for specs, runner, verifier, world, and configuration match the verification lock.",
+    ),
+    "plan-conformance": (
+        "Plan conforms to the lock",
+        "Checks that the plan's command speed matches the verification lock.",
+    ),
+    "termination": (
+        "Trials ended for allowed reasons",
+        "Checks that every trial that finished stopped for a reason the plan allows.",
+    ),
+    "recording": (
+        "Recordings are usable",
+        "Checks that every required channel recorded messages without gaps over the limit or backwards timestamps.",
+    ),
+}
 
 
 def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None) -> int:
@@ -212,14 +238,37 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
     reports.append(
         _termination(termination.from_evidence(manifest, manifest_path, trial, observed))
     )
-    reports.append(_recording(recording.from_evidence(manifest, media, trial, read=read)))
+    raw_end: object = None
+    if isinstance(trial, dict) and isinstance(trial.get("path"), str):
+        trial_doc = _read_json_object(manifest_path.parent / trial["path"])
+        if isinstance(trial_doc, dict):
+            raw_end = trial_doc.get("end")
+    rec_outcome = recording.from_evidence(manifest, media, trial, read=read)
+    reports.append(_recording(rec_outcome))
+    timeline_artifact = timeline.build_recording_timeline(
+        read,
+        rec_outcome,
+        raw_end=raw_end,
+        trial_termination=trial.get("termination") if isinstance(trial, dict) else None,
+    )
     return _write_result(
         out,
         run_id=str(manifest.get("run_id") or "run"),
         inputs=inputs,
         trials=trials,
         reports=reports,
+        timeline_artifact=timeline_artifact,
+        raw_end=raw_end,
+        trial_termination=trial.get("termination") if isinstance(trial, dict) else None,
     )
+
+
+def _read_json_object(path: Path) -> dict | None:
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return loaded if isinstance(loaded, dict) else None
 
 
 def evaluate(source: Path, out: Path, media: Path | None = None) -> int:
@@ -639,6 +688,7 @@ def _recording(outcome: recording.Outcome) -> Report:
         shown=shown,
         settings=settings,
         pass_detail=passed,
+        not_applicable_reason=outcome.reason,
     )
 
 
@@ -658,6 +708,170 @@ def _clip(text: str, limit: int) -> str:
     return text[:cut].rstrip() + "\u2026"
 
 
+def _check_summary(report: Report) -> str:
+    check = report.check
+    cid = check["id"]
+    if not check["applicable"]:
+        if report.not_applicable_reason:
+            return plain(f"Not checked: {report.not_applicable_reason}.")
+        prefix = f"Not checked: {cid}, "
+        for note in report.notes:
+            if note.startswith(prefix):
+                return plain(f"Not checked: {note[len(prefix) :]}")
+        if cid == "completeness":
+            return "Not checked: the run's preconditions were unmet."
+        if cid == "pins":
+            return "Not checked: no pin digests were declared in both the manifest and lock."
+        if cid == "plan-conformance":
+            return "Not checked: no command speed was declared to compare against the lock."
+        if cid == "termination":
+            return "Not checked: no completed trial stop reason was recorded."
+        return "Not checked."
+    if check["success"]:
+        return plain(report.success_copy or "Checked cleanly.")
+    findings = check.get("findings") or []
+    if len(findings) == 1:
+        return plain(str(findings[0].get("summary") or "Check found a problem."))
+    if findings:
+        first = str(findings[0].get("summary") or "")
+        return plain(f"Found {len(findings)} problems; first: {first}")
+    return "Check failed."
+
+
+def _run_summary(
+    checks: list[dict],
+    trials: list[dict],
+    raw_end: object = None,
+    trial_termination: object = None,
+) -> str:
+    by_id = {c["id"]: c for c in checks}
+    if not any(c["applicable"] for c in checks):
+        comp = by_id.get("completeness")
+        if comp is not None and not comp["applicable"]:
+            return "No integrity checks applied because the run's preconditions were unmet."
+        return "No integrity checks were applicable to this run."
+
+    plural = len(trials) > 1
+    subj = "The trials" if plural else "The trial"
+    comp = by_id.get("completeness")
+    c1: str | None = None
+    if comp is not None and comp["applicable"]:
+        if comp["success"]:
+            c1 = f"{subj} ran to the end"
+        else:
+            cats = {f.get("category") for f in comp.get("findings") or []}
+            if "ended-by-timeout" in cats:
+                c1 = f"{subj} timed out"
+            elif "ended-by-crash" in cats:
+                c1 = f"{subj} crashed"
+            elif "truncated-recording" in cats:
+                c1 = f"{subj} had a truncated recording"
+            elif "empty-recording" in cats:
+                c1 = f"{subj} had an empty recording"
+            elif "missing-recording" in cats:
+                c1 = f"{subj} had a missing recording"
+            elif cats & {"missing-observations", "missing-trial"}:
+                c1 = f"{subj} had missing observations"
+            else:
+                c1 = f"{subj} had incomplete evidence"
+
+    term = by_id.get("termination")
+    comp_cats = {f.get("category") for f in (comp or {}).get("findings") or []}
+    c2: str | None
+    if term is None or not term["applicable"]:
+        if comp_cats & {"ended-by-timeout", "ended-by-crash"}:
+            c2 = None
+        elif trial_termination == "timeout":
+            c2 = "the trial timed out"
+        elif trial_termination == "crash":
+            c2 = "the trial crashed"
+        else:
+            c2 = "termination could not be checked"
+    elif term["success"]:
+        end_clauses = {
+            "crossed_exit": "stopped at the exit as planned",
+            "mission-done": "stopped at the exit as planned",
+            "left_hallway": "left the hallway (allowed by plan)",
+            "left_world": "left the world (allowed by plan)",
+            "left-world": "left the world (allowed by plan)",
+            "time_limit": "stopped at the time limit as allowed",
+            "time-limit": "stopped at the time limit as allowed",
+        }
+        c2 = (
+            end_clauses[raw_end]
+            if isinstance(raw_end, str) and raw_end in end_clauses
+            else "stopped for a reason the plan allows"
+        )
+    else:
+        c2 = "stopped for a disallowed or missing reason"
+
+    rec = by_id.get("recording")
+    c3_standalone = False
+    if rec is None or not rec["applicable"]:
+        c3_standalone = True
+        summary_lower = str((rec or {}).get("summary") or "").lower()
+        if "no recording directory" in summary_lower:
+            c3 = "no recording was provided to check"
+        else:
+            c3 = "its recording could not be checked"
+    elif rec["success"]:
+        c3 = "its recording is complete"
+    else:
+        cats = {f.get("category") for f in rec.get("findings") or []}
+        if "message-gap-exceeded" in cats and "timestamps-backwards" in cats:
+            c3 = "its recording had gaps over the limit and backwards timestamps"
+        elif "message-gap-exceeded" in cats:
+            c3 = "its recording had a gap over the limit"
+        elif "timestamps-backwards" in cats:
+            c3 = "its recording had timestamps that went backwards"
+        elif "missing-channel" in cats:
+            c3 = "its recording missed a required channel"
+        elif "recording-over-limit" in cats:
+            c3 = "its recording exceeded size limits"
+        elif "media-file-mismatch" in cats:
+            c3 = "its recording did not match media.json"
+        else:
+            c3 = "its recording had issues"
+
+    if c1 is None and c2 is None:
+        base_sentence = c3[0].upper() + c3[1:]
+    elif c1 is None:
+        assert c2 is not None
+        base_sentence = f"{c2[0].upper() + c2[1:]}; {c3}"
+    elif c2 is None:
+        sep = "; " if c3_standalone else ", and "
+        base_sentence = f"{c1}{sep}{c3}"
+    elif c3_standalone:
+        base_sentence = f"{c1} and {c2}; {c3}"
+    else:
+        base_sentence = f"{c1}, {c2}, and {c3}"
+
+    bad_extra = [
+        name
+        for cid, name in (("pins", "pins"), ("plan-conformance", "plan conformance"))
+        if cid in by_id and by_id[cid]["applicable"] and not by_id[cid]["success"]
+    ]
+    if bad_extra:
+        joined = " and ".join(bad_extra)
+        base_sentence = f"{base_sentence}, though {joined} did not match the lock"
+    return plain(base_sentence + ".")
+
+
+def _enrich_checks(reports: list[Report]) -> list[dict]:
+    enriched: list[dict] = []
+    for report in reports:
+        check = dict(report.check)
+        title, description = _CHECK_META.get(
+            check["id"],
+            (str(check["id"]).replace("-", " ").capitalize(), "Checks run integrity."),
+        )
+        check["title"] = plain(title)
+        check["description"] = plain(description)
+        check["summary"] = _check_summary(report)
+        enriched.append(check)
+    return enriched
+
+
 def _write_result(
     out: Path,
     *,
@@ -665,8 +879,11 @@ def _write_result(
     inputs: list[dict],
     trials: list[dict],
     reports: list[Report],
+    timeline_artifact: timeline.TimelineArtifact | None = None,
+    raw_end: object = None,
+    trial_termination: object = None,
 ) -> int:
-    checks = [report.check for report in reports]
+    checks = _enrich_checks(reports)
     applicable = [check for check in checks if check["applicable"]]
     success = all(check["success"] for check in checks)
     run: dict
@@ -688,6 +905,9 @@ def _write_result(
         }
         if not success:
             run["conclusion"] = "INCONCLUSIVE"
+    run["summary"] = _run_summary(
+        checks, trials, raw_end=raw_end, trial_termination=trial_termination
+    )
     version = package_version()
     descriptor = {
         "title": DISPLAY_NAME,
@@ -770,8 +990,16 @@ def _write_result(
         )
         return 1
     out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(document, indent=2) + "\n")
+    if out.is_dir() or (not out.exists() and out.suffix.lower() != ".json"):
+        out_dir: Path | None = out
+        result_path = out / "result.json"
+    else:
+        out_dir = None
+        result_path = out
+    result_path.parent.mkdir(parents=True, exist_ok=True)
+    result_path.write_text(json.dumps(document, indent=2) + "\n")
+    if out_dir is not None and timeline_artifact is not None:
+        (out_dir / timeline_artifact.filename).write_text(timeline_artifact.svg, encoding="utf-8")
     return 0
 
 

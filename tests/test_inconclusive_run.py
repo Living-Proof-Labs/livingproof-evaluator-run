@@ -63,7 +63,8 @@ def test_nothing_applicable_gives_the_published_inconclusive_run(tmp_path: Path)
     document = _run_request(_no_pins_to_compare("all-not-applicable"), tmp_path)
     expected = _load(EXAMPLES / "all-not-applicable" / "result.json")["integrity"]
     run = document["integrity"]["run"]
-    assert run == expected["run"]
+    assert isinstance(run.get("summary"), str) and run["summary"]
+    assert {k: v for k, v in run.items() if k != "summary"} == expected["run"]
     assert run["test_system_status"] == "INCONCLUSIVE"
     assert run["conclusion"] == "INCONCLUSIVE"
     assert run["success"] is False

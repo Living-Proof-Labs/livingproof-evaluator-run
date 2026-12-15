@@ -49,6 +49,9 @@ fallback_version = "0.1.dev0"
 [tool.hatch.build.targets.sdist]
 only-include = ["src/livingproof_evaluator_run", "pyproject.toml", "README.md", "LICENSE"]
 
+[project.entry-points."livingproof.evaluator_views"]
+livingproof-run-integrity = "livingproof_evaluator_run"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/livingproof_evaluator_run"]
 

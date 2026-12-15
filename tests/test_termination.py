@@ -140,6 +140,9 @@ def test_good_run_ends_cleanly(tmp_path: Path) -> None:
         "percentage": 100,
         "findings": [],
         "referrals": [],
+        "title": "Trials ended for allowed reasons",
+        "description": "Checks that every trial that finished stopped for a reason the plan allows.",
+        "summary": "Every trial that ended on its own stopped for a reason the plan allows.",
     }
     assert document["integrity"]["run"]["test_system_status"] == "COMPLETED"
     assert "conclusion" not in document["integrity"]["run"]
@@ -538,6 +541,9 @@ def test_no_readable_trial_means_not_applicable(tmp_path: Path) -> None:
         "success": True,
         "findings": [],
         "referrals": [],
+        "title": "Trials ended for allowed reasons",
+        "description": "Checks that every trial that finished stopped for a reason the plan allows.",
+        "summary": "Not checked: no trial evidence was judged: completeness found none usable, or the run's preconditions were unmet.",
     }
     assert "Trials ended for allowed reasons" in base.not_checked_labels(document)
     assert base._validate(document) == []
@@ -619,7 +625,12 @@ def test_the_contract_examples_give_the_contract_checks(name: str, tmp_path: Pat
     document = _run_request(_request(name), tmp_path)
     expected = json.loads((EXAMPLES / name / "result.json").read_text(encoding="utf-8"))
     for check in _checks(expected):
-        assert _check(document, check["id"]) == _as_1_1_0(check)
+        got = _check(document, check["id"])
+        assert isinstance(got.get("title"), str) and got["title"]
+        assert isinstance(got.get("description"), str) and got["description"]
+        assert isinstance(got.get("summary"), str) and got["summary"]
+        stripped = {k: v for k, v in got.items() if k not in {"title", "description", "summary"}}
+        assert stripped == _as_1_1_0(check)
     assert document["integrity"]["trials"] == expected["integrity"]["trials"]
     assert base._validate(document) == []
 
