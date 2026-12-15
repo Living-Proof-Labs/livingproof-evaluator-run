@@ -46,9 +46,9 @@ VAR_RE = re.compile(r"var\(\s*(--[a-z0-9-]+)\s*(?:,[^)]+)?\)")
 
 def _copy_good(tmp_path: Path) -> tuple[Path, Path]:
     ev = tmp_path / "evidence"
+    shutil.copytree(ROOT / "tests" / "fixtures" / "termination" / "good", ev)
     media = tmp_path / "media"
-    shutil.copytree(G1 / "evidence", ev)
-    shutil.copytree(G1 / "media", media)
+    media.mkdir(parents=True, exist_ok=True)
     return ev, media
 
 
@@ -94,8 +94,7 @@ def test_real_g1_fixture_emits_timeline_svg_and_plain_descriptions(tmp_path: Pat
     assert svg_path.is_file()
 
     doc = json.loads(result_path.read_text(encoding="utf-8"))
-    assert base.validate_envelope(doc) == []
-    assert base.validate_integrity(doc["integrity"]) == []
+    assert base.validate_document(doc) == []
 
     run = doc["integrity"]["run"]
     assert is_plain(run["summary"])
@@ -141,6 +140,7 @@ def test_no_recording_omits_svg_and_explains_why(tmp_path: Path) -> None:
     assert not (out_dir / "recording-timeline.svg").exists()
 
     doc = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+    assert base.validate_document(doc) == []
     rec_check = next(c for c in doc["integrity"]["checks"] if c["id"] == "recording")
     assert rec_check["applicable"] is False
     assert "no recording directory" in rec_check["summary"].lower()
@@ -178,23 +178,16 @@ def test_timeline_marks_stop_reason_gaps_backwards_and_missing_channels(
     }
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    media_manifest = json.loads((media / "media.json").read_text(encoding="utf-8"))
-    entry = media_manifest["trials"][0]
-    mcap_path = media / entry["mcap"]["path"]
     # Swap two timestamps (backwards step) and insert a 0.25s gap on /base_pose.
     pose_times = rec.steps(40)
     pose_times[5], pose_times[6] = pose_times[6], pose_times[5]
     pose_times[20:] = [t + 250_000_000 for t in pose_times[20:]]
-    rec.write_mcap(mcap_path, {rec.POSE: pose_times, rec.JOINTS: rec.steps(55)})
-    mcap_bytes = mcap_path.read_bytes()
-    entry["mcap"]["bytes"] = len(mcap_bytes)
-    entry["mcap"]["sha256"] = hashlib.sha256(mcap_bytes).hexdigest()
-    if "observation_sha256" in entry:
-        entry["observation_sha256"] = obs_sha
-    (media / "media.json").write_text(json.dumps(media_manifest), encoding="utf-8")
+    rec.build_media(media, ev, channels={1: {rec.POSE: pose_times, rec.JOINTS: rec.steps(55)}})
 
     out_dir = tmp_path / "out_dir"
     assert evaluate(manifest_path, out_dir, media) == 0
+    doc = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+    assert base.validate_document(doc) == []
     svg_text = (out_dir / "recording-timeline.svg").read_text(encoding="utf-8")
     assert expected_label in svg_text
     assert "Timestamp went backwards" in svg_text
