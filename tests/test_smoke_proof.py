@@ -285,7 +285,9 @@ def test_results_4x_producer_schema_with_svg_output(tmp_path: Path) -> None:
     run_json = _run(tmp_path)
     run = json.loads(run_json.read_text(encoding="utf-8"))
     result_artifact = run["artifacts"][0]
-    svg_path = run_json.parent / "evaluators/livingproof-run-integrity/output/recording-timeline.svg"
+    svg_path = (
+        run_json.parent / "evaluators/livingproof-run-integrity/output/recording-timeline.svg"
+    )
     svg_path.parent.mkdir(parents=True, exist_ok=True)
     svg_path.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>\n", encoding="utf-8")
     svg_rel = svg_path.relative_to(run_json.parent).as_posix()
