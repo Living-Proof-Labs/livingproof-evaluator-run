@@ -42,20 +42,21 @@ def _write_run(root: Path, document: dict, *, version: str | None = None) -> Pat
         "evaluators": [
             {
                 "id": "livingproof-run-integrity",
+                "title": "Run Integrity",
                 "version": version or document["evaluator"]["version"],
                 "grading": "none",
                 "verdict": "INCONCLUSIVE",
                 "result_format": document.get("format"),
-                "artifacts": [RESULT],
             }
         ],
         "artifacts": [
             {
-                "id": RESULT,
                 "role": "evaluator-result",
-                "evaluator": "livingproof-run-integrity",
-                "trial": TRIAL,
                 "path": RESULT,
+                "producer": "livingproof-run-integrity",
+                "size_bytes": len(data),
+                "title": "Run Integrity result",
+                "description": "Raw integrity result document.",
                 "sha256": hashlib.sha256(data).hexdigest(),
                 "media_type": "application/json",
             }
@@ -159,7 +160,9 @@ def test_an_invalid_envelope_is_refused(tmp_path: Path, change) -> None:
 
 def test_a_tampered_result_is_refused(tmp_path: Path) -> None:
     run_json = _run(tmp_path)
-    (run_json.parent / RESULT).write_text("{}", encoding="utf-8")
+    artifact = run_json.parent / RESULT
+    data = artifact.read_bytes()
+    artifact.write_bytes(bytes([data[0] ^ 1]) + data[1:])
     with pytest.raises(proof.ProofError, match="sha256"):
         proof.prove(run_json, VERSION)
 
@@ -177,6 +180,8 @@ def test_a_run_without_run_integrity_is_refused(tmp_path: Path) -> None:
     run_json = _run(tmp_path)
     run = json.loads(run_json.read_text(encoding="utf-8"))
     run["evaluators"] = []
+    run["artifacts"] = []
+    (run_json.parent / RESULT).unlink()
     run_json.write_text(json.dumps(run), encoding="utf-8")
     with pytest.raises(proof.ProofError, match="0 times"):
         proof.prove(run_json, VERSION)
@@ -185,7 +190,6 @@ def test_a_run_without_run_integrity_is_refused(tmp_path: Path) -> None:
 def test_a_result_outside_the_run_folder_is_refused(tmp_path: Path) -> None:
     run_json = _run(tmp_path)
     run = json.loads(run_json.read_text(encoding="utf-8"))
-    run["evaluators"][0]["artifacts"] = ["../result.json"]
     run["artifacts"][0]["path"] = "../result.json"
     run_json.write_text(json.dumps(run), encoding="utf-8")
     with pytest.raises(proof.ProofError, match=r"does not conform.*artifacts/0/path"):
@@ -235,7 +239,8 @@ def test_a_result_from_another_evaluator_is_refused(tmp_path: Path) -> None:
 def test_an_entry_with_no_artifacts_is_refused(tmp_path: Path) -> None:
     run_json = _run(tmp_path)
     run = json.loads(run_json.read_text(encoding="utf-8"))
-    run["evaluators"][0]["artifacts"] = []
+    run["artifacts"] = []
+    (run_json.parent / RESULT).unlink()
     run_json.write_text(json.dumps(run), encoding="utf-8")
     with pytest.raises(proof.ProofError, match="wrote no result"):
         proof.prove(run_json, VERSION)
@@ -275,30 +280,22 @@ def test_the_command_exits_non_zero_on_a_refused_proof(tmp_path: Path) -> None:
     assert bad.stderr.startswith("Run Integrity smoke proof failed:")
 
 
-def test_results_4x_producer_schema_with_svg_output(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Results 4.x moves artifact ownership onto artifacts[*].producer and drops entry.artifacts."""
+def test_results_4x_producer_schema_with_svg_output(tmp_path: Path) -> None:
+    """Ignore a real, conforming output artifact when proving the evaluator result."""
     run_json = _run(tmp_path)
     run = json.loads(run_json.read_text(encoding="utf-8"))
-    run["format"] = "livingproof-run-result/2.0.0"
-    del run["evaluators"][0]["artifacts"]
-    result_artifact = dict(run["artifacts"][0])
-    result_artifact["producer"] = result_artifact.pop("evaluator")
-    result_artifact["media_type"] = "application/json"
-    result_artifact["title"] = "Run Integrity result"
-    result_artifact["description"] = "Raw integrity result document."
-    result_artifact.pop("id", None)
-    result_artifact.pop("trial", None)
-    svg_path = tmp_path / "evaluators/livingproof-run-integrity/output/recording-timeline.svg"
+    result_artifact = run["artifacts"][0]
+    svg_path = (
+        run_json.parent / "evaluators/livingproof-run-integrity/output/recording-timeline.svg"
+    )
     svg_path.parent.mkdir(parents=True, exist_ok=True)
     svg_path.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>\n", encoding="utf-8")
-    svg_rel = svg_path.relative_to(tmp_path).as_posix()
+    svg_rel = svg_path.relative_to(run_json.parent).as_posix()
     run["artifacts"] = [
         result_artifact,
         {
             "path": svg_rel,
-            "sha256": "0" * 64,
+            "sha256": hashlib.sha256(svg_path.read_bytes()).hexdigest(),
             "media_type": "image/svg+xml",
             "size_bytes": svg_path.stat().st_size,
             "title": "Recording over time",
@@ -308,7 +305,6 @@ def test_results_4x_producer_schema_with_svg_output(
         },
     ]
     run_json.write_text(json.dumps(run), encoding="utf-8")
-    monkeypatch.setattr(proof, "conformance_problems", lambda root: [])
     proved = proof.prove(run_json, VERSION)
     assert len(proved["results"]) == 1
     assert proved["results"][0]["checks"] == {

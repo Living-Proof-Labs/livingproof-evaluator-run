@@ -27,7 +27,10 @@ sdist=("$dist"/livingproof_evaluator_run-*.tar.gz)
 name="${wheel[0]##*/}"
 version="${name#livingproof_evaluator_run-}"
 version="${version%-py3-none-any.whl}"
-[[ "$version" =~ ^[0-9]+(\.[0-9]+){2}(\.dev[0-9]+)?$ ]]
+if ! [[ "$version" =~ ^[0-9]+(\.[0-9]+){2}(\.dev[0-9]+(\+gha\.[0-9]+\.[0-9]+)?)?$ ]]; then
+    printf 'Unexpected distribution version: %s\n' "$version" >&2
+    exit 1
+fi
 [[ "${sdist[0]##*/}" = "livingproof_evaluator_run-$version.tar.gz" ]]
 [[ -z "$expected" || "$version" = "$expected" ]]
 
