@@ -172,7 +172,7 @@ def test_timeline_marks_stop_reason_gaps_backwards_and_missing_channels(
 
     obs_sha = hashlib.sha256(trial_bytes).hexdigest()
     manifest["trial"]["sha256"] = obs_sha
-    manifest["plan"]["recording"] = {
+    manifest.setdefault("plan", {})["recording"] = {
         "max_gap_seconds": 0.05,
         "required_channels": [rec.POSE, rec.JOINTS, "/missing_topic"],
     }

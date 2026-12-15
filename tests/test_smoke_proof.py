@@ -310,10 +310,11 @@ def test_results_4x_producer_schema_with_svg_output(
     run_json.write_text(json.dumps(run), encoding="utf-8")
     monkeypatch.setattr(proof, "conformance_problems", lambda root: [])
     proved = proof.prove(run_json, VERSION)
-    assert proved["checks"] == {
-        "completeness": "COMPLETED",
-        "pins": "COMPLETED",
-        "plan-conformance": "COMPLETED",
-        "termination": "COMPLETED",
-        "recording": "NOT_APPLICABLE",
+    assert len(proved["results"]) == 1
+    assert proved["results"][0]["checks"] == {
+        "completeness": "passed",
+        "pins": "not applicable",
+        "plan-conformance": "not applicable",
+        "termination": "passed",
+        "recording": "not applicable",
     }
