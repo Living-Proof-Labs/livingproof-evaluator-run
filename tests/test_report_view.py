@@ -201,3 +201,20 @@ def test_timeline_marks_stop_reason_gaps_backwards_and_missing_channels(
     assert "/missing_topic: 0 messages recorded" in desc.text
     assert "went backwards" in desc.text
     assert "gap" in desc.text.lower()
+
+
+@pytest.mark.parametrize("bad_path", ["a\x00b", "../outside.json"], ids=["nul", "dotdot"])
+def test_bad_trial_path_fails_cleanly_in_directory_output(tmp_path: Path, bad_path: str) -> None:
+    ev, _ = _copy_good(tmp_path)
+    (tmp_path / "outside.json").write_text('{"end": "crossed_exit"}\n', encoding="utf-8")
+    manifest_path = ev / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["trial"]["path"] = bad_path
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    out_dir = tmp_path / "out_dir"
+    assert evaluate_evidence(manifest_path, out_dir) == 0
+    doc = json.loads((out_dir / "result.json").read_text(encoding="utf-8"))
+    assert base.validate_document(doc) == []
+    comp = next(c for c in doc["integrity"]["checks"] if c["id"] == "completeness")
+    assert [f["category"] for f in comp["findings"]] == ["missing-trial"]

@@ -125,6 +125,7 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
     # whatever the state of the recording.
     observed = False
     applicable = completeness.applicable_for_evidence(manifest)
+    safe_trial_path: Path | None = None
     if trial is None:
         # A missing name is a failed check, including when preconditions were unmet: there is
         # no trial to excuse. The evaluator-result schema requires a non-empty trials array,
@@ -225,6 +226,7 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
                 )
             else:
                 observed = True
+                safe_trial_path = path
             if mine:
                 findings.extend(mine)
                 trials.append(_trial_status(trial_id, ok=False))
@@ -239,8 +241,8 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
         _termination(termination.from_evidence(manifest, manifest_path, trial, observed))
     )
     raw_end: object = None
-    if isinstance(trial, dict) and isinstance(trial.get("path"), str):
-        trial_doc = _read_json_object(manifest_path.parent / trial["path"])
+    if safe_trial_path is not None:
+        trial_doc = _read_json_object(safe_trial_path)
         if isinstance(trial_doc, dict):
             raw_end = trial_doc.get("end")
     rec_outcome = recording.from_evidence(manifest, media, trial, read=read)
@@ -266,7 +268,7 @@ def evaluate_evidence(manifest_path: Path, out: Path, media: Path | None = None)
 def _read_json_object(path: Path) -> dict | None:
     try:
         loaded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return None
     return loaded if isinstance(loaded, dict) else None
 
