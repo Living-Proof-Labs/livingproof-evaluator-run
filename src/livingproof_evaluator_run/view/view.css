@@ -20,6 +20,7 @@ html,
 body {
   margin: 0;
   padding: 0;
+  overflow: hidden;
   background: transparent;
   color: var(--text);
   font-family: var(--font);
@@ -32,11 +33,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 .status {
   margin: 0;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .lead {
@@ -48,6 +51,8 @@ body {
   border-left-width: 4px;
   font-size: 16px;
   font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .lead[data-tone="pass"] {
@@ -76,6 +81,7 @@ body {
   border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
+  min-width: 0;
 }
 
 .check-header {
@@ -83,6 +89,7 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .check-title {
@@ -90,6 +97,8 @@ body {
   font-size: 15px;
   font-weight: 600;
   color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .badge {
@@ -124,12 +133,14 @@ body {
   margin: 0;
   font-size: 13px;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .check-summary {
   margin: 0;
   font-size: 14px;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .check-findings {
@@ -137,6 +148,8 @@ body {
   padding-left: 18px;
   font-size: 13px;
   color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .check-findings li + li {
@@ -146,12 +159,14 @@ body {
 .finding-trial {
   font-weight: 600;
   color: var(--fail);
+  overflow-wrap: anywhere;
 }
 
 .extra-checks {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .extra-heading {
@@ -176,6 +191,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .timeline-title {
@@ -183,6 +199,7 @@ body {
   font-size: 15px;
   font-weight: 600;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .timeline-canvas {
@@ -201,6 +218,7 @@ body {
   margin: 0;
   font-size: 13px;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .view-footer {

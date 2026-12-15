@@ -64,9 +64,7 @@
   };
   var SVG_TEXT_TAGS = {
     title: true,
-    desc: true,
-    text: true,
-    tspan: true
+    desc: true
   };
 
   var app = document.getElementById("app");
@@ -81,15 +79,10 @@
   }
 
   function measureHeight() {
-    var root = document.documentElement;
-    var body = document.body;
-    return Math.ceil(
-      Math.max(
-        root ? root.scrollHeight : 0,
-        body ? body.scrollHeight : 0,
-        app ? app.getBoundingClientRect().height : 0
-      )
-    );
+    if (!app) {
+      return 0;
+    }
+    return Math.ceil(app.getBoundingClientRect().bottom + window.scrollY);
   }
 
   function reportHeight() {
@@ -274,8 +267,29 @@
     return card;
   }
 
+  function isSafePaintValue(value) {
+    var trimmed = String(value || "").trim();
+    if (!trimmed || /url\s*\(/i.test(trimmed)) {
+      return false;
+    }
+    return (
+      trimmed === "none" ||
+      trimmed === "currentColor" ||
+      trimmed === "transparent" ||
+      /^#[0-9a-fA-F]{3,8}$/.test(trimmed) ||
+      /^var\(--[a-z0-9-]+(?:\s*,\s*(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]+))?\)$/.test(trimmed) ||
+      /^[a-zA-Z]+$/.test(trimmed)
+    );
+  }
+
   function cloneSafeSvgNode(source) {
-    if (!source || source.nodeType !== 1) {
+    if (!source) {
+      return null;
+    }
+    if (source.nodeType === 3) {
+      return document.createTextNode(source.nodeValue || "");
+    }
+    if (source.nodeType !== 1) {
       return null;
     }
     var tag = source.localName;
@@ -287,7 +301,11 @@
     for (var i = 0; i < attrs.length; i += 1) {
       var name = attrs[i].name;
       if (Object.prototype.hasOwnProperty.call(ALLOWED_SVG_ATTRS, name)) {
-        target.setAttribute(name, attrs[i].value);
+        var value = attrs[i].value;
+        if ((name === "fill" || name === "stroke") && !isSafePaintValue(value)) {
+          continue;
+        }
+        target.setAttribute(name, value);
       }
     }
     if (Object.prototype.hasOwnProperty.call(SVG_TEXT_TAGS, tag)) {
@@ -426,27 +444,27 @@
     var timelineFile = findTimelineFile(payload ? payload.files : []);
     if (timelineFile) {
       var svgText = await readArtifactText(timelineFile.path);
-      if (svgText) {
-        var parsedSvg = parseTimelineSvg(svgText);
-        if (parsedSvg) {
-          var figure = el("figure", "timeline-figure");
-          var svgTitle =
-            typeof timelineFile.title === "string" && timelineFile.title !== ""
-              ? timelineFile.title
-              : parsedSvg.title || "Recording over time";
-          figure.appendChild(el("h2", "timeline-title", svgTitle));
-          var canvas = el("div", "timeline-canvas");
-          canvas.appendChild(parsedSvg.svg);
-          figure.appendChild(canvas);
-          var captionText =
-            typeof timelineFile.description === "string" && timelineFile.description !== ""
-              ? timelineFile.description
-              : parsedSvg.description;
-          if (captionText) {
-            figure.appendChild(el("figcaption", "timeline-caption", captionText));
-          }
-          fragment.appendChild(figure);
+      var parsedSvg = svgText ? parseTimelineSvg(svgText) : null;
+      if (parsedSvg) {
+        var figure = el("figure", "timeline-figure");
+        var svgTitle =
+          typeof timelineFile.title === "string" && timelineFile.title !== ""
+            ? timelineFile.title
+            : parsedSvg.title || "Recording over time";
+        figure.appendChild(el("h2", "timeline-title", svgTitle));
+        var canvas = el("div", "timeline-canvas");
+        canvas.appendChild(parsedSvg.svg);
+        figure.appendChild(canvas);
+        var captionText =
+          typeof timelineFile.description === "string" && timelineFile.description !== ""
+            ? timelineFile.description
+            : parsedSvg.description;
+        if (captionText) {
+          figure.appendChild(el("figcaption", "timeline-caption", captionText));
         }
+        fragment.appendChild(figure);
+      } else {
+        fragment.appendChild(el("p", "status", "The recording timeline image could not be displayed."));
       }
     }
 

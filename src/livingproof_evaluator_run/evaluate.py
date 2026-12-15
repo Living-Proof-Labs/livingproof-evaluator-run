@@ -80,7 +80,7 @@ _CHECK_META: dict[str, tuple[str, str]] = {
     ),
     "pins": (
         "Runner, world and settings match the lock",
-        "Checks that recorded pin digests for specs, runner, verifier, world, and configuration match the verification lock.",
+        "Checks that recorded pin digests for specs, runner, verifier, world, and settings match the verification lock.",
     ),
     "plan-conformance": (
         "Plan conforms to the lock",
@@ -1000,8 +1000,12 @@ def _write_result(
         result_path = out
     result_path.parent.mkdir(parents=True, exist_ok=True)
     result_path.write_text(json.dumps(document, indent=2) + "\n")
-    if out_dir is not None and timeline_artifact is not None:
-        (out_dir / timeline_artifact.filename).write_text(timeline_artifact.svg, encoding="utf-8")
+    if out_dir is not None:
+        timeline_path = out_dir / timeline.TIMELINE_FILENAME
+        if timeline_artifact is not None:
+            timeline_path.write_text(timeline_artifact.svg, encoding="utf-8")
+        else:
+            timeline_path.unlink(missing_ok=True)
     return 0
 
 

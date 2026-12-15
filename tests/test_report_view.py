@@ -218,3 +218,56 @@ def test_bad_trial_path_fails_cleanly_in_directory_output(tmp_path: Path, bad_pa
     assert base.validate_document(doc) == []
     comp = next(c for c in doc["integrity"]["checks"] if c["id"] == "completeness")
     assert [f["category"] for f in comp["findings"]] == ["missing-trial"]
+
+
+def test_short_topic_does_not_split_escape_sequences() -> None:
+    from livingproof_evaluator_run import timeline
+
+    short = timeline._short_topic("/a/" + "<" * 40)
+    assert is_plain(short)
+    assert "u003c" not in short.replace("\\u003c", "")
+
+
+def test_dense_gaps_are_coalesced_to_bounded_svg() -> None:
+    from livingproof_evaluator_run import timeline
+
+    gaps = [
+        timeline._Gap(i * 100_000_000, i * 100_000_000 + 80_000_000, 0.08) for i in range(10_000)
+    ]
+    ch = timeline._ChannelTimeline(
+        topic="/base_pose", ordered_times=[0, 1_000_000_000_000], gaps=gaps, backwards=[]
+    )
+    desc = timeline._describe([ch], 1000.0, 0.05, "Reached the exit")
+    svg = timeline._render_svg([ch], 0, 1_000_000_000_000, 0.05, "Reached the exit", "--pass", desc)
+    assert len(svg.encode("utf-8")) < 150_000
+    assert "10000 gaps" in desc
+    root = ET.fromstring(svg)
+    rects = root.findall(f".//{{{SVG_NS}}}rect")
+    assert len(rects) <= timeline._MAX_GAP_BUCKETS + 10
+
+
+def test_stale_svg_is_removed_when_reused_dir_has_no_media(tmp_path: Path) -> None:
+    out_dir = tmp_path / "out_dir"
+    out_dir.mkdir()
+    stale = out_dir / "recording-timeline.svg"
+    stale.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>\n", encoding="utf-8")
+    assert evaluate_evidence(G1 / "evidence" / "manifest.json", out_dir, None) == 0
+    assert (out_dir / "result.json").is_file()
+    assert not stale.exists()
+
+
+def test_empty_channel_mcap_still_renders_timeline(tmp_path: Path) -> None:
+    ev, media = _copy_good(tmp_path)
+    manifest_path = ev / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest.setdefault("plan", {})["recording"] = {
+        "max_gap_seconds": 0.05,
+        "required_channels": [rec.POSE],
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    rec.build_media(media, ev, channels={1: {rec.POSE: []}})
+    out_dir = tmp_path / "out_dir"
+    assert evaluate(manifest_path, out_dir, media) == 0
+    svg_path = out_dir / "recording-timeline.svg"
+    assert svg_path.is_file()
+    assert "0 msgs" in svg_path.read_text(encoding="utf-8")

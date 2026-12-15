@@ -50,6 +50,7 @@ _BAR_H = 14
 _MAX_TICK_MESSAGES = 140
 _DENSITY_BINS = 180
 _MAX_BACKWARD_MARKERS = 40
+_MAX_GAP_BUCKETS = 120
 _MIN_GAP_PX = 6.0
 
 
@@ -111,10 +112,10 @@ def _format_limit(limit: float) -> str:
 
 
 def _short_topic(topic: str) -> str:
-    safe = plain.escape(topic)
-    if len(safe) <= _LABEL_MAX_CHARS:
-        return safe
-    return "\u2026" + safe[-(_LABEL_MAX_CHARS - 1) :]
+    clipped = (
+        topic if len(topic) <= _LABEL_MAX_CHARS else "\u2026" + topic[-(_LABEL_MAX_CHARS - 1) :]
+    )
+    return plain.escape(clipped)
 
 
 def _tone_fallback(token: str) -> str:
@@ -172,7 +173,7 @@ def _analyze_channels(
         return None
 
     if min_ns is None or max_ns is None:
-        return None
+        min_ns, max_ns = 0, 0
 
     timelines: list[_ChannelTimeline] = []
     for topic in channels:
@@ -217,13 +218,18 @@ def _describe(
     duration_s: float,
     limit_s: float,
     stop_label: str,
+    *,
+    robot_checked: bool = False,
 ) -> str:
+    prefix = "Primary simulator recording" if robot_checked else "Recording"
     parts = [
         (
-            f"Recording timeline across {_format_duration(duration_s)} "
+            f"{prefix} timeline across {_format_duration(duration_s)} "
             f"(stop: {stop_label}). Allowed gap limit: {_format_limit(limit_s)}."
         )
     ]
+    if robot_checked:
+        parts.append("Companion robot recording was also checked by recording check.")
     for ch in channels:
         name = plain.shown(ch.topic)
         count = len(ch.ordered_times)
@@ -328,6 +334,7 @@ def _render_channel_arrivals(
             )
             idx = end_idx + 1
 
+    buckets: dict[int, tuple[float, float, int, float]] = {}
     for gap in ch.gaps:
         gx1 = _x_pos(gap.start_ns, start_ns, span_ns)
         gx2 = _x_pos(gap.end_ns, start_ns, span_ns)
@@ -335,7 +342,42 @@ def _render_channel_arrivals(
         if gx2 - gx1 < _MIN_GAP_PX:
             center = (gx1 + gx2) / 2
             gx1 = max(float(_TRACK_X), min(_TRACK_X + _TRACK_W - gw, center - gw / 2))
-        tip = xml_escape(f"Gap of {gap.seconds:.3f} s (limit {_format_limit(max_gap_seconds)})")
+        gx2 = min(float(_TRACK_X + _TRACK_W), gx1 + gw)
+        if span_ns <= 0:
+            bucket = 0
+        else:
+            ratio = (gap.start_ns - start_ns) / span_ns
+            bucket = max(0, min(_MAX_GAP_BUCKETS - 1, int(ratio * _MAX_GAP_BUCKETS)))
+        prev = buckets.get(bucket)
+        if prev is None:
+            buckets[bucket] = (gx1, gx2, 1, gap.seconds)
+        else:
+            buckets[bucket] = (
+                min(prev[0], gx1),
+                max(prev[1], gx2),
+                prev[2] + 1,
+                max(prev[3], gap.seconds),
+            )
+
+    merged: list[tuple[float, float, int, float]] = []
+    for bucket in sorted(buckets):
+        gx1, gx2, gap_count, longest = buckets[bucket]
+        if merged and gx1 <= merged[-1][1] and len(merged) >= _MAX_GAP_BUCKETS:
+            p1, p2, pc, pl = merged[-1]
+            merged[-1] = (p1, max(p2, gx2), pc + gap_count, max(pl, longest))
+        else:
+            merged.append((gx1, gx2, gap_count, longest))
+
+    for gx1, gx2, gap_count, longest in merged[:_MAX_GAP_BUCKETS]:
+        gw = max(_MIN_GAP_PX, gx2 - gx1)
+        if gap_count == 1:
+            tip_text = f"Gap of {longest:.3f} s (limit {_format_limit(max_gap_seconds)})"
+        else:
+            tip_text = (
+                f"{gap_count} gaps in this interval "
+                f"(longest {longest:.3f} s, limit {_format_limit(max_gap_seconds)})"
+            )
+        tip = xml_escape(tip_text)
         parts.append(
             f'<rect x="{gx1:.1f}" y="{bar_y - 2:.1f}" width="{gw:.1f}" height="{_BAR_H + 4}" '
             f'rx="2" fill="{_color("--fail")}" opacity="0.24" stroke="{_color("--fail")}" '
@@ -535,7 +577,13 @@ def build_recording_timeline(
     start_ns, end_ns, channels = analyzed
     duration_s = max(0.0, (end_ns - start_ns) / 1e9)
     stop_label, stop_tone = stop_reason_label(raw_end, trial_termination)
-    description = _describe(channels, duration_s, float(limit), stop_label)
+    description = _describe(
+        channels,
+        duration_s,
+        float(limit),
+        stop_label,
+        robot_checked=listed.robot,
+    )
     svg = _render_svg(channels, start_ns, end_ns, float(limit), stop_label, stop_tone, description)
     return TimelineArtifact(
         filename=TIMELINE_FILENAME,
