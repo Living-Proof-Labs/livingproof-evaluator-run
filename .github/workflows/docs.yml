@@ -1,5 +1,7 @@
 name: Verify documentation artifact
 on:
+  pull_request:
+    types: [closed]
   workflow_call:
     inputs:
       source-commit:
@@ -35,6 +37,7 @@ permissions:
   contents: read
 jobs:
   build:
+    if: github.event.action != 'closed'
     # Local adoption override: this initial docs scaffold uses locked Python
     # tooling; Docker/image/Task adoption is deferred (docs/verification.md).
     permissions:
@@ -84,6 +87,14 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: evaluator-documentation-review-${{ github.run_attempt }}
+          path: site/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Upload PR preview artifact
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: repository-manual-preview-${{ github.event.pull_request.number }}
           path: site/
           retention-days: 14
           if-no-files-found: error

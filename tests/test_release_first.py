@@ -73,8 +73,8 @@ def test_a_main_push_deploys_the_manual_built_after_the_release():
     assert "needs.manual." not in push[0]
     for name in ("SOURCE_SHA", "MANUAL_VERSION", "PRODUCER_ATTEMPT", "ARTIFACT_NAME"):
         assert deploy["env"][name].startswith("${{ needs.manual-release.outputs."), name
-    pages = next(s for s in deploy["steps"] if "actions/deploy-pages@" in s.get("uses", ""))
-    assert pages["with"]["artifact_name"].startswith("${{ needs.manual-release.outputs.pages-name")
+    download = next(s for s in deploy["steps"] if "actions/download-artifact@" in s.get("uses", ""))
+    assert download["with"]["artifact-ids"].startswith("${{ needs.manual-release.outputs.pages-id")
 
 
 def test_the_gate_lets_a_main_push_skip_the_candidate_manual():
