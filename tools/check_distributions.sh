@@ -65,6 +65,7 @@ from distribution_metadata import declared_dependencies  # noqa: E402
 from distribution_metadata import verify_metadata as verify_declared  # noqa: E402
 
 license_bytes = (Path(repo) / "LICENSE").read_bytes()
+descriptor_bytes = (Path(repo) / "livingproof-evaluator.json").read_bytes()
 assert hashlib.sha256(license_bytes).hexdigest() == (
     "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
 )
@@ -79,17 +80,19 @@ with zipfile.ZipFile(wheel_path) as wheel:
     assert all(name.startswith(("livingproof_evaluator_run/", info + "/"))
                for name in wheel.namelist())
     assert wheel.read(info + "/licenses/LICENSE") == license_bytes
+    assert wheel.read("livingproof_evaluator_run/livingproof-evaluator.json") == descriptor_bytes
     verify_metadata(wheel.read(metadata_path))
 
 with tarfile.open(sdist_path, "r:gz") as sdist:
     roots = {PurePosixPath(name).parts[0] for name in sdist.getnames()}
     root, = roots
     build_files = {(), ("src",), (".gitignore",), ("LICENSE",), ("PKG-INFO",),
-                   ("README.md",), ("pyproject.toml",)}
+                   ("README.md",), ("livingproof-evaluator.json",), ("pyproject.toml",)}
     for name in sdist.getnames():
         parts = PurePosixPath(name).parts[1:]
         assert parts in build_files or parts[:2] == ("src", "livingproof_evaluator_run"), name
     assert sdist.extractfile(f"{root}/LICENSE").read() == license_bytes
+    assert sdist.extractfile(f"{root}/livingproof-evaluator.json").read() == descriptor_bytes
     verify_metadata(sdist.extractfile(f"{root}/PKG-INFO").read())
 PYTHON
 
@@ -126,10 +129,12 @@ assert result["integrity"]["run"]["test_system_status"] == "COMPLETED"
 assert result["integrity"]["run"]["success"] is True
 # The integrity contract ships as package data (#165).
 from livingproof_evaluator_run.contract import EXAMPLES_ROOT, SCHEMA_ROOT, integrity_rules
+import livingproof_evaluator_run
 registry = json.loads((SCHEMA_ROOT / "integrity/checks/registry.json").read_text())
 assert all((SCHEMA_ROOT / c["schema"].removeprefix("schema/")).is_file() for c in registry["checks"])
 assert (EXAMPLES_ROOT / "integrity/clean/result.json").is_file()
 assert callable(integrity_rules.run_summary)
+assert (Path(livingproof_evaluator_run.__file__).with_name("livingproof-evaluator.json")).is_file()
 PYTHON
 done
 
