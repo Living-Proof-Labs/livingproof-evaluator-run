@@ -40,7 +40,7 @@ def test_ordinary_checks_and_verified_manual_precede_exact_release():
 
 def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
     docs = workflow("docs.yml")
-    assert set(docs["on"]) == {"workflow_call"}
+    assert set(docs["on"]) == {"pull_request", "workflow_call"}
     assert docs["permissions"] == {"contents": "read"}
     assert docs["jobs"]["verify-pages-artifact"]["permissions"] == {"actions": "read"}
     assert set(docs["jobs"]) == {"build", "verify-pages-artifact"}
@@ -49,7 +49,11 @@ def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
         step for step in build["steps"] if "actions/upload-artifact@" in step.get("uses", "")
     ]
     assert uploads[0]["with"]["name"] == "evaluator-documentation-review-${{ github.run_attempt }}"
-    assert uploads[1]["with"]["name"] == "${{ steps.package.outputs.name }}"
+    assert (
+        uploads[1]["with"]["name"]
+        == "repository-manual-preview-${{ github.event.pull_request.number }}"
+    )
+    assert uploads[2]["with"]["name"] == "${{ steps.package.outputs.name }}"
     proof = docs["jobs"]["verify-pages-artifact"]
     assert proof["needs"] == "build"
     download = next(
@@ -64,10 +68,11 @@ def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
         assert repr(key) in readback["run"]
     deploy = workflow("verify.yml")["jobs"]["deploy"]
     assert set(deploy["needs"]) == {"manual", "manual-release", "release", "publish-release"}
-    assert deploy["steps"][1]["with"]["artifact_name"] == (
-        "${{ needs.manual-release.outputs.pages-name || needs.manual.outputs.pages-name }}"
+    assert (
+        deploy["steps"][1]["with"]["artifact-ids"]
+        == "${{ needs.manual-release.outputs.pages-id || needs.manual.outputs.pages-id }}"
     )
-    assert deploy["permissions"] == {"pages": "write", "id-token": "write"}
+    assert deploy["permissions"] == {"actions": "read", "pages": "write", "id-token": "write"}
 
 
 def test_no_pr_deploy_and_replay_requires_existing_published_current_main():
@@ -80,7 +85,7 @@ def test_no_pr_deploy_and_replay_requires_existing_published_current_main():
     assert "github.event_name == 'workflow_dispatch'" in conditional
     assert "needs.release.result == 'skipped'" in conditional
     assert "pull_request" not in conditional
-    assert deploy["concurrency"]["group"] == "github-pages"
+    assert deploy["concurrency"]["group"] == "repository-manual-pages"
     preflight = deploy["steps"][0]["run"]
     for binding in (
         'test "$RELEASE_TAG" = "v$MANUAL_VERSION"',
@@ -95,7 +100,7 @@ def test_no_pr_deploy_and_replay_requires_existing_published_current_main():
 def test_release_read_is_authenticated_bounded_and_fails_closed():
     """The deploy release read is authenticated, bounded, and fails closed."""
     deploy = workflow("verify.yml")["jobs"]["deploy"]
-    assert deploy["permissions"] == {"pages": "write", "id-token": "write"}
+    assert deploy["permissions"] == {"actions": "read", "pages": "write", "id-token": "write"}
     step = verify_step(
         deploy,
         "Require a published stable release at current main inside the deployment lock",
