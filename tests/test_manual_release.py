@@ -67,7 +67,7 @@ def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
     assert deploy["steps"][1]["with"]["artifact_name"] == (
         "${{ needs.manual-release.outputs.pages-name || needs.manual.outputs.pages-name }}"
     )
-    assert deploy["permissions"] == {"pages": "write", "id-token": "write"}
+    assert deploy["permissions"] == {"actions": "read", "pages": "write", "id-token": "write"}
 
 
 def test_no_pr_deploy_and_replay_requires_existing_published_current_main():
@@ -80,7 +80,7 @@ def test_no_pr_deploy_and_replay_requires_existing_published_current_main():
     assert "github.event_name == 'workflow_dispatch'" in conditional
     assert "needs.release.result == 'skipped'" in conditional
     assert "pull_request" not in conditional
-    assert deploy["concurrency"]["group"] == "github-pages"
+    assert deploy["concurrency"]["group"] == "repository-manual-pages"
     preflight = deploy["steps"][0]["run"]
     for binding in (
         'test "$RELEASE_TAG" = "v$MANUAL_VERSION"',
@@ -95,7 +95,7 @@ def test_no_pr_deploy_and_replay_requires_existing_published_current_main():
 def test_release_read_is_authenticated_bounded_and_fails_closed():
     """The deploy release read is authenticated, bounded, and fails closed."""
     deploy = workflow("verify.yml")["jobs"]["deploy"]
-    assert deploy["permissions"] == {"pages": "write", "id-token": "write"}
+    assert deploy["permissions"] == {"actions": "read", "pages": "write", "id-token": "write"}
     step = verify_step(
         deploy,
         "Require a published stable release at current main inside the deployment lock",
