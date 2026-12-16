@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -201,3 +202,17 @@ def test_readme_names_the_descriptor_line() -> None:
     matches = [line for line in text.splitlines() if DESCRIPTOR_LINE in line]
     assert matches
     assert "livingproof-evaluator.json" in matches[0]
+
+
+def test_wheel_ships_implementation_descriptor(tmp_path: Path) -> None:
+    out = tmp_path / "wheel"
+    subprocess.run(
+        [sys.executable, "-m", "hatchling", "build", "-t", "wheel", "-d", str(out)],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
+    [wheel] = sorted(out.glob("*.whl"))
+    with zipfile.ZipFile(wheel) as archive:
+        shipped = archive.read("livingproof_evaluator_run/livingproof-evaluator.json")
+    assert shipped == DESCRIPTOR.read_bytes()
