@@ -49,7 +49,10 @@ def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
         step for step in build["steps"] if "actions/upload-artifact@" in step.get("uses", "")
     ]
     assert uploads[0]["with"]["name"] == "evaluator-documentation-review-${{ github.run_attempt }}"
-    assert uploads[1]["with"]["name"] == "repository-manual-preview-${{ github.event.pull_request.number }}"
+    assert (
+        uploads[1]["with"]["name"]
+        == "repository-manual-preview-${{ github.event.pull_request.number }}"
+    )
     assert uploads[2]["with"]["name"] == "${{ steps.package.outputs.name }}"
     proof = docs["jobs"]["verify-pages-artifact"]
     assert proof["needs"] == "build"
