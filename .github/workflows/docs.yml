@@ -90,12 +90,15 @@ jobs:
           path: site/
           retention-days: 14
           if-no-files-found: error
+      - name: Archive PR preview artifact
+        if: github.event_name == 'pull_request'
+        run: tar --dereference --hard-dereference -C site -cf "$RUNNER_TEMP/pr-preview.tar" .
       - name: Upload PR preview artifact
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: repository-manual-preview-${{ github.event.pull_request.number }}
-          path: site/
+          name: pr-preview-site
+          path: ${{ runner.temp }}/pr-preview.tar
           retention-days: 14
           if-no-files-found: error
       - name: Package Pages from the verified source
@@ -118,8 +121,13 @@ jobs:
           PY
           tar --dereference --hard-dereference -C site -cf "$RUNNER_TEMP/artifact.tar" .
           digest=$(sha256sum "$RUNNER_TEMP/artifact.tar")
+          if [[ "$MANUAL_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            artifact_name="github-pages-v${MANUAL_VERSION}-${SOURCE_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          else
+            artifact_name="github-pages-${GITHUB_RUN_ATTEMPT}"
+          fi
           {
-            printf 'attempt=%s\nname=github-pages-%s\n' "$GITHUB_RUN_ATTEMPT" "$GITHUB_RUN_ATTEMPT"
+            printf 'attempt=%s\nname=%s\n' "$GITHUB_RUN_ATTEMPT" "$artifact_name"
             printf 'commit=%s\nversion=%s\nrun=%s\n' "$SOURCE_SHA" "$MANUAL_VERSION" "$GITHUB_RUN_ID"
             printf 'sha256=%s\n' "${digest%% *}"
           } >> "$GITHUB_OUTPUT"
@@ -128,7 +136,7 @@ jobs:
         with:
           name: ${{ steps.package.outputs.name }}
           path: ${{ runner.temp }}/artifact.tar
-          retention-days: 1
+          retention-days: 90
           if-no-files-found: error
   verify-pages-artifact:
     needs: build
@@ -155,10 +163,16 @@ jobs:
           attempt = os.environ['PRODUCER_ATTEMPT']
           source = os.environ['SOURCE_SHA']
           run_id = int(os.environ['GITHUB_RUN_ID'])
+          version = os.environ['MANUAL_VERSION']
+          expected_name = (
+              f"github-pages-v{version}-{source}-{os.environ['GITHUB_RUN_ID']}-{attempt}"
+              if re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version)
+              else f'github-pages-{attempt}'
+          )
           if (not re.fullmatch(r'[1-9]\d*', artifact_id)
                   or not re.fullmatch(r'[1-9]\d*', attempt)
                   or int(attempt) > int(os.environ['GITHUB_RUN_ATTEMPT'])
-                  or name != f'github-pages-{attempt}'
+                  or name != expected_name
                   or not re.fullmatch(r'[0-9a-f]{64}', digest)
                   or not re.fullmatch(r'[0-9a-f]{40}', source)):
               raise SystemExit('Invalid Pages producer identity')

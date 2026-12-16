@@ -49,10 +49,7 @@ def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
         step for step in build["steps"] if "actions/upload-artifact@" in step.get("uses", "")
     ]
     assert uploads[0]["with"]["name"] == "evaluator-documentation-review-${{ github.run_attempt }}"
-    assert (
-        uploads[1]["with"]["name"]
-        == "repository-manual-preview-${{ github.event.pull_request.number }}"
-    )
+    assert uploads[1]["with"]["name"] == "pr-preview-site"
     assert uploads[2]["with"]["name"] == "${{ steps.package.outputs.name }}"
     proof = docs["jobs"]["verify-pages-artifact"]
     assert proof["needs"] == "build"
@@ -90,7 +87,7 @@ def test_no_pr_deploy_and_replay_requires_existing_published_current_main():
     for binding in (
         'test "$RELEASE_TAG" = "v$MANUAL_VERSION"',
         'test "$SOURCE_SHA" = "$GITHUB_SHA"',
-        'test "$ARTIFACT_NAME" = "github-pages-$PRODUCER_ATTEMPT"',
+        'test "$ARTIFACT_NAME" = "github-pages-${RELEASE_TAG}-${SOURCE_SHA}-${GITHUB_RUN_ID}-${PRODUCER_ATTEMPT}"',
         ".draft == false and .prerelease == false",
         "refs/heads/main",
     ):
@@ -123,3 +120,28 @@ def test_release_read_is_authenticated_bounded_and_fails_closed():
     assert "release read failed: HTTP" in text
     assert "set +x" in script
     assert "set -x" not in script
+
+
+def test_pr_preview_and_release_bundle_contracts():
+    docs_py = (ROOT / "tools/docs.py").read_text()
+    assert 'identity["edition"]' in docs_py
+    docs_yml = (WORKFLOWS / "docs.yml").read_text()
+    assert "pr-preview.tar" in docs_yml
+    assert "retention-days: 90" in docs_yml
+    assert (
+        "github-pages-v${MANUAL_VERSION}-${SOURCE_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+        in docs_yml
+    )
+    verify_yml = (WORKFLOWS / "verify.yml").read_text()
+    assert "publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1" in verify_yml
+    assert "preview-workflow: verify.yml" in verify_yml
+    assert "steps.assemble.outputs.published == 'true'" in verify_yml
+    previews_yml = (WORKFLOWS / "manual-previews.yml").read_text()
+    assert (
+        "resolve-latest-release@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1" in previews_yml
+    )
+    assert "publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1" in previews_yml
+    assert "preview-workflow: verify.yml" in previews_yml
+    assert "release-workflow: verify.yml" in previews_yml
+    assert "allow-missing-release-bundle: 'true'" in previews_yml
+    assert "steps.assemble.outputs.published == 'true'" in previews_yml

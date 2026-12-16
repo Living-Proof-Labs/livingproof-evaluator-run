@@ -55,6 +55,11 @@ if version != "development" and not re.fullmatch(
 ):
     raise SystemExit("Invalid manual build version")
 identity["version"] = version
+identity["edition"] = (
+    "release"
+    if re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version)
+    else ("development" if version == "development" else "preview")
+)
 run_id = os.environ.get("GITHUB_RUN_ID")
 if run_id:
     identity["workflow_run"] = f"{REPO}/actions/runs/{run_id}"
