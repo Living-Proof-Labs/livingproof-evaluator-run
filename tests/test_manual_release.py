@@ -40,7 +40,7 @@ def test_ordinary_checks_and_verified_manual_precede_exact_release():
 
 def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
     docs = workflow("docs.yml")
-    assert set(docs["on"]) == {"workflow_call"}
+    assert set(docs["on"]) == {"pull_request", "workflow_call"}
     assert docs["permissions"] == {"contents": "read"}
     assert docs["jobs"]["verify-pages-artifact"]["permissions"] == {"actions": "read"}
     assert set(docs["jobs"]) == {"build", "verify-pages-artifact"}
