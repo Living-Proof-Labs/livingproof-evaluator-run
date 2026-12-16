@@ -198,7 +198,7 @@ jobs:
           image: ${{ env.IMAGE }}
       - name: Run verify-action with the G1 robot and this commit's Run Integrity
         id: verify
-        uses: Living-Proof-Labs/verify-action@ef5aa28034e168c8ef4370121ab2873b8a65995c # v1.6.0
+        uses: Living-Proof-Labs/verify-action@050d955361b878045b23816facc35c4747674a2d # v1.7.0
         with:
           config: smoke-g1/verifier/run-integrity.json
           output: ${{ runner.temp }}/smoke-results
