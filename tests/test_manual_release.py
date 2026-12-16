@@ -68,8 +68,9 @@ def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():
         assert repr(key) in readback["run"]
     deploy = workflow("verify.yml")["jobs"]["deploy"]
     assert set(deploy["needs"]) == {"manual", "manual-release", "release", "publish-release"}
-    assert deploy["steps"][1]["with"]["artifact_name"] == (
-        "${{ needs.manual-release.outputs.pages-name || needs.manual.outputs.pages-name }}"
+    assert (
+        deploy["steps"][1]["with"]["artifact-ids"]
+        == "${{ needs.manual-release.outputs.pages-id || needs.manual.outputs.pages-id }}"
     )
     assert deploy["permissions"] == {"actions": "read", "pages": "write", "id-token": "write"}
 
