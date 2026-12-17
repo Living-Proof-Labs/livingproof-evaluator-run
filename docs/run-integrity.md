@@ -219,7 +219,7 @@ The scenario evaluator reads one trial's recording, the merged observation bindi
 
 The integrity evaluator reads the run manifest, the verification lock, and the trial evidence in the integrity payload. A check reads `evidence.<check id>` when it has any. It can run once the run has its manifest, lock, and trial evidence. It does not read scenario verdicts.
 
-`capability-verifier` calls each evaluator, keeps each envelope result, and leaves the two opinions separate. The report shows them separately. That layout is Art's work and is outside this contract.
+The verifier calls each evaluator, keeps each envelope result, and leaves the two opinions separate. The report shows them separately. That layout is Art's work and is outside this contract.
 
 The MuJoCo runner currently exits when identical trials disagree and records that as a test-system reproducibility finding. Check `same-input-agreement` is the replacement. Retiring the runner exit is a change in `livingproof-sim-mujoco` after this contract is accepted.
 
