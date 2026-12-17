@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.1.1-development@sha256:37048004b51a4688020e0e9865d1be513102e97043ef87580bdc80c45529018e
+      image: ghcr.io/living-proof-labs/livingproof:17.2.4-development@sha256:1cc791fb6bb8cd20f1e446a50743cabc419c1cf27b3610ee3243696184ccee3b
       options: --user root
     defaults:
       run:
@@ -56,7 +56,7 @@ jobs:
           printf 'ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
       - name: Build wheel, source archive and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@ecba3b853abfacabaa1ff8443e72d10ad504097a # v1.3.7
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@d501159d9790e1538d05182f1daff91587eabf9e # v1.3.11
         with:
           out-dir: dist
           smoke-import: livingproof_evaluator_run
@@ -189,10 +189,10 @@ jobs:
           (cd smoke-image/candidate && sha256sum --strict --ignore-missing -c SHA256SUMS)
       - name: Build the smoke image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@7e46b6ab1b73458aea9ca72bdd3fb01997335473 # v17.1.1
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d44f2922ac40ba38448844f27695a856ff89b49 # v17.2.4
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.1.1@sha256:261b1d398b9a7b3c74e8914be15627b157e5d88b6aa0c74a6431bdb1d2d54bc7
+          base-image: ghcr.io/living-proof-labs/livingproof:17.2.4@sha256:2249028fefc710b431001415b03fb25d98bdd8ff4a4f0018894f0db2b968e643
           wheel-dir: smoke-image/candidate
           post-install: pip check
       - name: Verify runtime stack constraints in the smoke image
@@ -209,13 +209,13 @@ jobs:
             "$SMOKE_IMAGE" /tmp/runtime_constraints.py keep > "$RUNNER_TEMP/smoke-keep.txt"
           diff -u "$RUNNER_TEMP/base-keep.txt" "$RUNNER_TEMP/smoke-keep.txt"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@7e46b6ab1b73458aea9ca72bdd3fb01997335473 # v17.1.1
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d44f2922ac40ba38448844f27695a856ff89b49 # v17.2.4
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
       - name: Run verify-action with the G1 robot and this commit's Run Integrity
         id: verify
-        uses: Living-Proof-Labs/verify-action@01d073de1af5d1c812233304617a1e73670817d1 # v1.7.2
+        uses: Living-Proof-Labs/verify-action@3694147b894948d7ab523036e34253a88fdf2bb0 # v2.0.0
         with:
           config: smoke-g1/verifier/run-integrity.json
           output: ${{ runner.temp }}/smoke-results
@@ -243,7 +243,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@7e46b6ab1b73458aea9ca72bdd3fb01997335473 # v17.1.1
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@9d44f2922ac40ba38448844f27695a856ff89b49 # v17.2.4
     permissions:
       contents: read
       actions: read
@@ -317,7 +317,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.1.1-development@sha256:37048004b51a4688020e0e9865d1be513102e97043ef87580bdc80c45529018e
+      image: ghcr.io/living-proof-labs/livingproof:17.2.4-development@sha256:1cc791fb6bb8cd20f1e446a50743cabc419c1cf27b3610ee3243696184ccee3b
       options: --user root
     defaults:
       run:
@@ -354,7 +354,7 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=all)"
       - name: Build wheel, source archive and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@ecba3b853abfacabaa1ff8443e72d10ad504097a # v1.3.7
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@d501159d9790e1538d05182f1daff91587eabf9e # v1.3.11
         with:
           out-dir: dist
           smoke-import: livingproof_evaluator_run
@@ -411,7 +411,7 @@ jobs:
           printf '%s  SHA256SUMS\n' "$CHECKSUM_DIGEST" | sha256sum --check --strict
           sha256sum --check --strict SHA256SUMS
       - name: Publish verified distributions and verify anonymous downloads
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@27183ebdd7661f0c31ae27e4fa778eaaa2753483 # v10.0.34
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@d3be382efa685a34b1956392ae541d82f0e8901e # v10.0.37
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           asset-policy: strict
@@ -444,7 +444,7 @@ jobs:
       group: run-integrity-pypi-queue-${{ github.sha }}
       cancel-in-progress: false
     steps:
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@ecba3b853abfacabaa1ff8443e72d10ad504097a # v1.3.7
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@d501159d9790e1538d05182f1daff91587eabf9e # v1.3.11
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           source-sha: ${{ github.sha }}
