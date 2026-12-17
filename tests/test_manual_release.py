@@ -133,14 +133,14 @@ def test_pr_preview_and_release_bundle_contracts():
         in docs_yml
     )
     verify_yml = (WORKFLOWS / "verify.yml").read_text()
-    assert "publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1" in verify_yml
+    assert "publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2" in verify_yml
     assert "preview-workflow: verify.yml" in verify_yml
     assert "steps.assemble.outputs.published == 'true'" in verify_yml
     previews_yml = (WORKFLOWS / "manual-previews.yml").read_text()
     assert (
-        "resolve-latest-release@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1" in previews_yml
+        "resolve-latest-release@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2" in previews_yml
     )
-    assert "publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1" in previews_yml
+    assert "publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2" in previews_yml
     assert "preview-workflow: verify.yml" in previews_yml
     assert "release-workflow: verify.yml" in previews_yml
     assert "allow-missing-release-bundle: 'true'" in previews_yml
