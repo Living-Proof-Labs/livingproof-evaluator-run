@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.0.21-development@sha256:07b7edf7d32ec595058a1e9d1f031fb6079d30ff540b9fa966170fb91fac1c18
+      image: ghcr.io/living-proof-labs/livingproof:17.0.22-development@sha256:c6b74eebfa797d2323bf007b18d1d6c64814a650fe4558015a718b1f75ec59d1
       options: --user root
     defaults:
       run:
@@ -121,7 +121,7 @@ jobs:
       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@4caaa3f047972550e8417ae6c13a7b9a111e74f6 # v1.5.16
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@4a640325acaa14e7f61ca31ac38b819e983177f1 # v1.5.17
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
   manual:
@@ -192,13 +192,13 @@ jobs:
           docker build --file tools/smoke/Dockerfile --tag "$IMAGE" smoke-image
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@b94c3569e32325ee8ba384113434e8b6b98655ff # v17.0.22
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@bac6ab7971c35a651205a60919ef7ce4f36fc481 # v17.1.0
         with:
           step: setup-shim
           image: ${{ env.IMAGE }}
       - name: Run verify-action with the G1 robot and this commit's Run Integrity
         id: verify
-        uses: Living-Proof-Labs/verify-action@fe40ac39bf38c1ab60ef175bed74a685cbc557b9 # v1.7.1
+        uses: Living-Proof-Labs/verify-action@01d073de1af5d1c812233304617a1e73670817d1 # v1.7.2
         with:
           config: smoke-g1/verifier/run-integrity.json
           output: ${{ runner.temp }}/smoke-results
@@ -226,7 +226,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@b94c3569e32325ee8ba384113434e8b6b98655ff # v17.0.22
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@bac6ab7971c35a651205a60919ef7ce4f36fc481 # v17.1.0
     permissions:
       contents: read
       actions: read
@@ -283,7 +283,7 @@ jobs:
       github.repository == 'Living-Proof-Labs/livingproof-evaluator-run' && github.ref_protected
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@4caaa3f047972550e8417ae6c13a7b9a111e74f6 # v1.5.16
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@4a640325acaa14e7f61ca31ac38b819e983177f1 # v1.5.17
     with:
       draft-release: true
   package-release:
@@ -300,7 +300,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.0.21-development@sha256:07b7edf7d32ec595058a1e9d1f031fb6079d30ff540b9fa966170fb91fac1c18
+      image: ghcr.io/living-proof-labs/livingproof:17.0.22-development@sha256:c6b74eebfa797d2323bf007b18d1d6c64814a650fe4558015a718b1f75ec59d1
       options: --user root
     defaults:
       run:
