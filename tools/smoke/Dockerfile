@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Test this Run Integrity wheel with the released image's complete robot/simulator stack.
 # Build context: the candidate distributions, their SHA256SUMS, and the constraints helper.
-FROM ghcr.io/living-proof-labs/livingproof:17.0.22@sha256:84246a42c5187e58d2a25b7c18eb37160715bff65c4c9b5056d0a374b2c4f465
+FROM ghcr.io/living-proof-labs/livingproof:17.1.0@sha256:42eaf22f569618ebf239dad90c9a0c9b9069c1998a5708370a65f874de4bbbd3
 COPY candidate/ /tmp/smoke/candidate/
 COPY runtime_constraints.py /tmp/smoke/
 RUN set -eu \
