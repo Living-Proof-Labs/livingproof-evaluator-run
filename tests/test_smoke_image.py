@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -40,40 +41,93 @@ def test_the_command_refuses_unknown_use() -> None:
     assert done.stderr.startswith("usage:")
 
 
-def test_candidate_install_uses_constraints_without_reinstalling_the_runtime() -> None:
-    dockerfile = (ROOT / "tools/smoke/Dockerfile").read_text(encoding="utf-8")
-    assert "python /tmp/smoke/runtime_constraints.py keep > /tmp/smoke/keep.txt" in dockerfile
-    assert "pip install --upgrade-strategy only-if-needed -c /tmp/smoke/keep.txt" in dockerfile
-    assert "livingproof-verifier==" not in dockerfile
-    assert "/tmp/smoke/g1/" not in dockerfile
-
-
-def test_optional_matrix_uses_the_smoke_dockerfile_pin() -> None:
-    dockerfile = (ROOT / "tools/smoke/Dockerfile").read_text(encoding="utf-8")
+def test_candidate_install_uses_system_test_overlay_without_dockerfile() -> None:
+    assert not (ROOT / "tools/smoke/Dockerfile").exists()
     workflow = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
-    assert helper.image_ref(dockerfile) not in workflow  # only the Dockerfile contains the pin
+    assert "Dockerfile" not in workflow
+    assert "docker build" not in workflow
+    assert "step: prepare-image" in workflow
+    assert "wheel-dir: smoke-image/candidate" in workflow
+    assert "post-install: pip check" in workflow
+    assert "sha256sum --strict --ignore-missing -c SHA256SUMS" in workflow
+    assert "runtime_constraints.py keep" in workflow
+    assert "image: ${{ steps.image.outputs.image }}" in workflow
+
+
+def test_optional_matrix_and_jobs_share_the_livingproof_pin() -> None:
+    workflow = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
+    compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
+    base = helper.image_ref(workflow)
+    base_match = re.fullmatch(
+        r"ghcr\.io/living-proof-labs/livingproof:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}",
+        base,
+    )
+    assert base_match
+    version = base_match.group(1)
+
     assert "image-ref: ${{ needs.package-candidate.outputs.smoke-image-ref }}" in workflow
     assert "smoke-image-ref: ${{ steps.smoke-image.outputs.ref }}" in workflow
-    assert "runtime_constraints.py image-ref tools/smoke/Dockerfile" in workflow
+    assert "runtime_constraints.py image-ref .github/workflows/verify.yml" in workflow
+
+    dev_pins = re.findall(
+        r"ghcr\.io/living-proof-labs/livingproof:(\d+\.\d+\.\d+)-development@sha256:[0-9a-f]{64}",
+        workflow + "\n" + compose,
+    )
+    assert len(dev_pins) == 3
+    assert set(dev_pins) == {version}
+
+    action_tags = re.findall(
+        r"Living-Proof-Labs/livingproof/\.github/(?:actions/system-test|workflows/system-test\.yml)@[0-9a-f]{40} # v(\d+\.\d+\.\d+)",
+        workflow,
+    )
+    assert len(action_tags) == 3
+    assert set(action_tags) == {version}
 
 
 @pytest.mark.parametrize("version", ["16.0.0", "16.0.1"])
-def test_image_ref_follows_dockerfile_pin_changes(version: str) -> None:
+def test_image_ref_follows_workflow_pin_changes(version: str) -> None:
     image = f"ghcr.io/living-proof-labs/livingproof:{version}@sha256:{'a' * 64}"
-    assert helper.image_ref(f"FROM {image}\nCOPY candidate/ /tmp/") == image
+    assert (
+        helper.image_ref(f"          step: prepare-image\n          base-image: {image}\n") == image
+    )
 
 
 @pytest.mark.parametrize(
-    "dockerfile",
+    "workflow",
     [
-        "FROM ghcr.io/living-proof-labs/livingproof:16.0.0",
-        f"FROM ghcr.io/living-proof-labs/livingproof:16.0.0-development@sha256:{'a' * 64}",
-        f"FROM ghcr.io/living-proof-labs/livingproof:16.0.0@sha256:{'a' * 64}\nFROM other:latest",
+        "          base-image: ghcr.io/living-proof-labs/livingproof:16.0.0",
+        f"          base-image: ghcr.io/living-proof-labs/livingproof:16.0.0-development@sha256:{'a' * 64}",
+        f"          base-image: ghcr.io/living-proof-labs/livingproof:16.0.0@sha256:{'a' * 64}\n          base-image: other:latest",
     ],
 )
-def test_image_ref_refuses_unpinned_development_or_ambiguous_bases(dockerfile: str) -> None:
-    with pytest.raises(ValueError, match="one digest-pinned Living Proof runtime FROM"):
-        helper.image_ref(dockerfile)
+def test_image_ref_refuses_unpinned_development_or_ambiguous_bases(workflow: str) -> None:
+    with pytest.raises(ValueError, match="one digest-pinned Living Proof runtime base-image"):
+        helper.image_ref(workflow)
+
+
+def test_renovate_tracks_overlay_base_image_alongside_container_and_action() -> None:
+    workflow = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
+    renovate = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
+    assert "custom.regex" in renovate["enabledManagers"]
+    base = helper.image_ref(workflow)
+    expected_version, expected_digest = base.split(":", 1)[1].split("@", 1)
+
+    matched = []
+    for manager in renovate.get("customManagers", []):
+        file_patterns = [re.compile(p.strip("/")) for p in manager.get("managerFilePatterns", [])]
+        if not any(p.search(".github/workflows/verify.yml") for p in file_patterns):
+            continue
+        for pattern in manager.get("matchStrings", []):
+            py_pattern = pattern.replace("(?<", "(?P<")
+            for m in re.finditer(py_pattern, workflow):
+                matched.append((manager, m.groupdict()))
+
+    assert len(matched) == 1
+    manager, groups = matched[0]
+    assert manager["depNameTemplate"] == "ghcr.io/living-proof-labs/livingproof"
+    assert manager["datasourceTemplate"] == "docker"
+    assert groups["currentValue"] == expected_version
+    assert groups["currentDigest"] == expected_digest
 
 
 def test_required_smoke_keeps_its_named_config_and_exact_candidate_evidence() -> None:

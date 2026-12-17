@@ -22,18 +22,14 @@ def keep(names: tuple[str, ...] = KEEP, version=importlib.metadata.version) -> l
     return [f"{name}=={version(name)}" for name in names]
 
 
-def image_ref(dockerfile: str) -> str:
+def image_ref(workflow: str) -> str:
     """Return the single digest-pinned Living Proof runtime image used by the smoke."""
-    bases = re.findall(
-        r"^[ \t]*FROM[ \t]+([^\n]+)$", dockerfile, flags=re.IGNORECASE | re.MULTILINE
-    )
+    bases = re.findall(r"^[ \t]*base-image:[ \t]+([^\n]+)$", workflow, flags=re.MULTILINE)
     if len(bases) != 1 or not re.fullmatch(
         r"ghcr\.io/living-proof-labs/livingproof:[0-9]+\.[0-9]+\.[0-9]+@sha256:[a-f0-9]{64}",
         bases[0].strip(),
     ):
-        raise ValueError(
-            "the smoke Dockerfile must have one digest-pinned Living Proof runtime FROM"
-        )
+        raise ValueError("verify.yml must have one digest-pinned Living Proof runtime base-image")
     return bases[0].strip()
 
 
@@ -48,7 +44,7 @@ def main(argv: list[str]) -> int:
             print(exc, file=sys.stderr)
             return 1
         return 0
-    print("usage: runtime_constraints.py keep | image-ref DOCKERFILE", file=sys.stderr)
+    print("usage: runtime_constraints.py keep | image-ref WORKFLOW", file=sys.stderr)
     return 2
 
 

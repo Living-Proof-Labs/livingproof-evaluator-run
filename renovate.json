@@ -13,5 +13,36 @@
     "pip-compile",
     "custom.regex",
     "pep621"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github\\/workflows\\/verify\\.yml$/"
+      ],
+      "matchStrings": [
+        "(?:^|\\r?\\n)[ \\t]+base-image:[ \\t]+ghcr\\.io/living-proof-labs/livingproof:(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)@(?<currentDigest>sha256:[0-9a-f]{64})[ \\t]*(?:\\r?\\n|$)"
+      ],
+      "depNameTemplate": "ghcr.io/living-proof-labs/livingproof",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "semver"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": [
+        "Keep the overlay base-image on stable, full release tags while -development continues to track its -development tag."
+      ],
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/living-proof-labs/livingproof"
+      ],
+      "allowedVersions": "/^[0-9]+\\.[0-9]+\\.[0-9]+$/"
+    }
   ]
 }

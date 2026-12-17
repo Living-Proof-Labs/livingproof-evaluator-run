@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.1.0-development@sha256:04a8859c4a29963f6c208f8b29d4199add89661963fa23b912bc1af01e86d937
+      image: ghcr.io/living-proof-labs/livingproof:17.1.1-development@sha256:37048004b51a4688020e0e9865d1be513102e97043ef87580bdc80c45529018e
       options: --user root
     defaults:
       run:
@@ -52,7 +52,7 @@ jobs:
         id: smoke-image
         run: |
           set -euo pipefail
-          ref=$(python tools/smoke/runtime_constraints.py image-ref tools/smoke/Dockerfile)
+          ref=$(python tools/smoke/runtime_constraints.py image-ref .github/workflows/verify.yml)
           printf 'ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
       - name: Build wheel, source archive and checksums
         id: package
@@ -146,7 +146,7 @@ jobs:
     name: Run Integrity smoke
     # One verify-action run of the released image's G1 and MuJoCo, with this commit's
     # candidate Run Integrity wheel and the image's matching Verifier and CLI
-    # (tools/smoke/Dockerfile), then tools/smoke_proof.py. The proof needs Run Integrity at the
+    # (system-test prepare-image), then tools/smoke_proof.py. The proof needs Run Integrity at the
     # candidate's version, a 2.x result valid against the contract, and a status for each of
     # the five checks. A check that grades FAIL is a status, not a failed smoke.
     # The host runs the actions and the image runs the livingproof command: a container job
@@ -182,20 +182,37 @@ jobs:
           artifact-ids: ${{ needs.package-candidate.outputs.artifact-id }}
           path: smoke-image/candidate
           merge-multiple: true
-      - name: Build the smoke image
-        env:
-          IMAGE: livingproof-run-integrity-smoke:${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Stage smoke config and check candidate checksums
         run: |
           set -euo pipefail
-          cp tools/smoke/runtime_constraints.py smoke-image/
           cp tools/smoke/verifier.json smoke-g1/verifier/run-integrity.json
-          docker build --file tools/smoke/Dockerfile --tag "$IMAGE" smoke-image
-          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          (cd smoke-image/candidate && sha256sum --strict --ignore-missing -c SHA256SUMS)
+      - name: Build the smoke image
+        id: image
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@7e46b6ab1b73458aea9ca72bdd3fb01997335473 # v17.1.1
+        with:
+          step: prepare-image
+          base-image: ghcr.io/living-proof-labs/livingproof:17.1.1@sha256:261b1d398b9a7b3c74e8914be15627b157e5d88b6aa0c74a6431bdb1d2d54bc7
+          wheel-dir: smoke-image/candidate
+          post-install: pip check
+      - name: Verify runtime stack constraints in the smoke image
+        env:
+          BASE_IMAGE: ${{ needs.package-candidate.outputs.smoke-image-ref }}
+          SMOKE_IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint /opt/livingproof/bin/python \
+            -v "$PWD/tools/smoke/runtime_constraints.py:/tmp/runtime_constraints.py:ro" \
+            "$BASE_IMAGE" /tmp/runtime_constraints.py keep > "$RUNNER_TEMP/base-keep.txt"
+          docker run --rm --network none --entrypoint /opt/livingproof/bin/python \
+            -v "$PWD/tools/smoke/runtime_constraints.py:/tmp/runtime_constraints.py:ro" \
+            "$SMOKE_IMAGE" /tmp/runtime_constraints.py keep > "$RUNNER_TEMP/smoke-keep.txt"
+          diff -u "$RUNNER_TEMP/base-keep.txt" "$RUNNER_TEMP/smoke-keep.txt"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@bac6ab7971c35a651205a60919ef7ce4f36fc481 # v17.1.0
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@7e46b6ab1b73458aea9ca72bdd3fb01997335473 # v17.1.1
         with:
           step: setup-shim
-          image: ${{ env.IMAGE }}
+          image: ${{ steps.image.outputs.image }}
       - name: Run verify-action with the G1 robot and this commit's Run Integrity
         id: verify
         uses: Living-Proof-Labs/verify-action@01d073de1af5d1c812233304617a1e73670817d1 # v1.7.2
@@ -226,7 +243,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@bac6ab7971c35a651205a60919ef7ce4f36fc481 # v17.1.0
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@7e46b6ab1b73458aea9ca72bdd3fb01997335473 # v17.1.1
     permissions:
       contents: read
       actions: read
@@ -300,7 +317,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.1.0-development@sha256:04a8859c4a29963f6c208f8b29d4199add89661963fa23b912bc1af01e86d937
+      image: ghcr.io/living-proof-labs/livingproof:17.1.1-development@sha256:37048004b51a4688020e0e9865d1be513102e97043ef87580bdc80c45529018e
       options: --user root
     defaults:
       run:
