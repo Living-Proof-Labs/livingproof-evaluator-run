@@ -133,14 +133,22 @@ def test_pr_preview_and_release_bundle_contracts():
         in docs_yml
     )
     verify_yml = (WORKFLOWS / "verify.yml").read_text()
-    assert "publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2" in verify_yml
+    pin = "d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6"
+    expected_name = "github-pages-${{ github.run_attempt }}"
+    assert f"publish-pr-previews@{pin}" in verify_yml
+    assert f"deploy-pages@{pin}" in verify_yml
+    assert "uses: actions/deploy-pages@" not in verify_yml
+    assert f"artifact-name: {expected_name}" in verify_yml
+    assert f"artifact_name: {expected_name}" in verify_yml
     assert "preview-workflow: verify.yml" in verify_yml
     assert "steps.assemble.outputs.published == 'true'" in verify_yml
     previews_yml = (WORKFLOWS / "manual-previews.yml").read_text()
-    assert (
-        "resolve-latest-release@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2" in previews_yml
-    )
-    assert "publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2" in previews_yml
+    assert f"resolve-latest-release@{pin}" in previews_yml
+    assert f"publish-pr-previews@{pin}" in previews_yml
+    assert f"deploy-pages@{pin}" in previews_yml
+    assert "uses: actions/deploy-pages@" not in previews_yml
+    assert f"artifact-name: {expected_name}" in previews_yml
+    assert f"artifact_name: {expected_name}" in previews_yml
     assert "preview-workflow: verify.yml" in previews_yml
     assert "release-workflow: verify.yml" in previews_yml
     assert "allow-missing-release-bundle: 'true'" in previews_yml
