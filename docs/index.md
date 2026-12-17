@@ -69,10 +69,9 @@ is a result, not a failure of the smoke.
 A subject with no declared or no recorded value is **not checked**. It is listed in the
 check's `not_checked` (reason `not-declared` when neither side carries the pin, `not-recorded`
 when the lock declares it and the run did not) and in the result summary. It is never counted as
-matching and never fails the check. An empty `not_checked` means every subject was compared. Until the
-runner and verifier record the spec files and image digest they used
-(livingproof-sim-mujoco#104, capability-verifier#153 and #154), `specs` and
-`verifier` stay not checked. The share is the matching subjects divided by the subjects that were compared
+matching and never fails the check. An empty `not_checked` means every subject was compared.
+The legacy manifests do not record the spec files or verifier image digest, so `specs`
+and `verifier` stay not checked. The share is the matching subjects divided by the subjects that were compared
 when a subject differs, and 100 otherwise (1.0.0 divided by five). When no subject could be compared (no
 embedded lock, a lock that declares nothing the run recorded, or a run that recorded
 nothing the lock declares), `pins` is reported as not applicable rather than as a pass.
@@ -80,8 +79,7 @@ nothing the lock declares), `pins` is reported as not applicable rather than as 
 What "recorded" means: `configuration.sha256` and `runner.commit` are copied from the
 lock by the runner, so a match on those two shows the run carried the lock's values,
 not that anything was measured. Only `world` and `adapter_commit` are truly measured.
-The `sha256:` prefix and letter case of a digest are compared as written; they are
-normalised once livingproof-sim-mujoco#104 and capability-verifier#153 and #154 land.
+The `sha256:` prefix and letter case of a digest are compared as written.
 The robot-profile fixture listed in
 [issue 5](https://github.com/Living-Proof-Labs/livingproof-evaluator-run/issues/5) is
 out of scope for this check.
@@ -206,9 +204,7 @@ list of anything but records, and a file that is not JSON are still `missing-sto
 
 **What it cannot see:** apart from `outcome` `ERROR`, an evidence manifest records no timeout,
 crash or killed process, and nothing records a timeout, so on a manifest the only referral is an
-`ERROR` trial. Recording them is
-[livingproof-sim-mujoco#105](https://github.com/Living-Proof-Labs/livingproof-sim-mujoco/issues/105)
-and [capability-verifier#155](https://github.com/Living-Proof-Labs/capability-verifier/issues/155).
+`ERROR` trial.
 On a `livingproof-evaluator-request` each trial carries its `termination`, `completeness`
 reports `ended-by-timeout` or `ended-by-crash` for it, and the stop reasons are read from
 `integrity.evidence["termination"]` as the contract defines them (already in the contract's
@@ -334,11 +330,9 @@ records, in a 120 KB file) and are values of `mcap_reader.Caps`, not options of 
 If an override is ever needed, it goes under `plan.recording.*`. The compressed file is still
 hashed in full against `media.json`; the limits do not cap its size on disk.
 
-**What runs today, and what waits.** Run by hand with `--media` on a downloaded media artifact,
-the check works as above once the evidence declares a gap limit. In the capability-verifier
-workflow, `--media` is now passed to the `run-integrity` job whenever the media job produced a
-`media.json` and the pinned evaluator takes the flag (v1.4.0 or later); without media, or with an
-older pinned evaluator, the check is not applicable. The `lpv` locks declare the limit (`0.05` s),
+**Running the check on saved evidence.** For a legacy manifest, pass the original directory
+containing `media.json` and `mcap/` with `--media`. The check applies once the evidence declares
+a gap limit. No archived workflow is needed to replay already saved evidence. The `lpv` locks declare the limit (`0.05` s),
 so with media the check applies there. Evidence that declares none is not applicable, and that
 includes a recording the reader refused at a size limit: with no limit nothing reports it, because
 an applicable result must carry `limits` (the contract's schema) and none exists. Declaring the
