@@ -1,5 +1,6 @@
 """Check the release-to-manual contract without running Actions or publishing."""
 
+import re
 from pathlib import Path
 
 import yaml
@@ -133,19 +134,13 @@ def test_pr_preview_and_release_bundle_contracts():
         in docs_yml
     )
     verify_yml = (WORKFLOWS / "verify.yml").read_text()
-    pin = "d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6"
     expected_name = "github-pages-${{ github.run_attempt }}"
-    assert f"publish-pr-previews@{pin}" in verify_yml
-    assert f"deploy-pages@{pin}" in verify_yml
     assert "uses: actions/deploy-pages@" not in verify_yml
     assert f"artifact-name: {expected_name}" in verify_yml
     assert f"artifact_name: {expected_name}" in verify_yml
     assert "preview-workflow: verify.yml" in verify_yml
     assert "steps.assemble.outputs.published == 'true'" in verify_yml
     previews_yml = (WORKFLOWS / "manual-previews.yml").read_text()
-    assert f"resolve-latest-release@{pin}" in previews_yml
-    assert f"publish-pr-previews@{pin}" in previews_yml
-    assert f"deploy-pages@{pin}" in previews_yml
     assert "uses: actions/deploy-pages@" not in previews_yml
     assert f"artifact-name: {expected_name}" in previews_yml
     assert f"artifact_name: {expected_name}" in previews_yml
@@ -153,3 +148,25 @@ def test_pr_preview_and_release_bundle_contracts():
     assert "release-workflow: verify.yml" in previews_yml
     assert "allow-missing-release-bundle: 'true'" in previews_yml
     assert "steps.assemble.outputs.published == 'true'" in previews_yml
+
+
+def test_preview_and_release_use_one_immutable_publisher_pin():
+    publisher = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/"
+    expected = {
+        "verify.yml": {"publish-pr-previews", "deploy-pages"},
+        "manual-previews.yml": {"resolve-latest-release", "publish-pr-previews", "deploy-pages"},
+    }
+    pins = set()
+    for name, actions in expected.items():
+        steps = (step for job in workflow(name)["jobs"].values() for step in job.get("steps", []))
+        matches = [
+            step["uses"].removeprefix(publisher).split("@", 1)
+            for step in steps
+            if step.get("uses", "").startswith(publisher)
+        ]
+        assert {action for action, _ in matches} == actions
+        assert len(matches) == len(actions)
+        for _, pin in matches:
+            assert re.fullmatch(r"[0-9a-f]{40}", pin)
+            pins.add(pin)
+    assert len(pins) == 1
