@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.3.4-development@sha256:97123aa878ecbd93bdf801c912e90166924ff5faab6b7014afa230a98c364d67
+      image: ghcr.io/living-proof-labs/livingproof:17.4.1-development@sha256:05a43c70ef9d093aa0c313813a03643d297756018b843f97da2d3adaafd4a487
       options: --user root
     defaults:
       run:
@@ -121,7 +121,7 @@ jobs:
       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@14eac5df7794d3c8a0b9936fadc44335861fa7fd # v1.5.19
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@b98acde46ce6103d0e0c3fcf73dcc403aaa919d9 # v1.5.20
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
   manual:
@@ -189,10 +189,10 @@ jobs:
           (cd smoke-image/candidate && sha256sum --strict --ignore-missing -c SHA256SUMS)
       - name: Build the smoke image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@c966c7c4ed9f33a03999a193d87898aa49de9bce # v17.3.4
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@8b228bb52c6b4cba2661a7469704c90bc57b3671 # v17.4.1
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.3.4@sha256:61f871eb7d622ff87606d2bcf8db68bc5b5ab29190356ac32402d682b09c508f
+          base-image: ghcr.io/living-proof-labs/livingproof:17.4.1@sha256:6b39cf1001a664ff0e74409c96aad9012061965b1e396fdb7e47d90dbbecf9b3
           wheel-dir: smoke-image/candidate
           post-install: pip check
       - name: Verify runtime stack constraints in the smoke image
@@ -209,7 +209,7 @@ jobs:
             "$SMOKE_IMAGE" /tmp/runtime_constraints.py keep > "$RUNNER_TEMP/smoke-keep.txt"
           diff -u "$RUNNER_TEMP/base-keep.txt" "$RUNNER_TEMP/smoke-keep.txt"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@c966c7c4ed9f33a03999a193d87898aa49de9bce # v17.3.4
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@8b228bb52c6b4cba2661a7469704c90bc57b3671 # v17.4.1
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
@@ -243,7 +243,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@c966c7c4ed9f33a03999a193d87898aa49de9bce # v17.3.4
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@8b228bb52c6b4cba2661a7469704c90bc57b3671 # v17.4.1
     permissions:
       contents: read
       actions: read
@@ -300,7 +300,7 @@ jobs:
       github.repository == 'Living-Proof-Labs/livingproof-evaluator-run' && github.ref_protected
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@14eac5df7794d3c8a0b9936fadc44335861fa7fd # v1.5.19
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@b98acde46ce6103d0e0c3fcf73dcc403aaa919d9 # v1.5.20
     with:
       draft-release: true
   package-release:
@@ -317,7 +317,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.3.4-development@sha256:97123aa878ecbd93bdf801c912e90166924ff5faab6b7014afa230a98c364d67
+      image: ghcr.io/living-proof-labs/livingproof:17.4.1-development@sha256:05a43c70ef9d093aa0c313813a03643d297756018b843f97da2d3adaafd4a487
       options: --user root
     defaults:
       run:
