@@ -71,8 +71,9 @@ The stop reasons are a fixed vocabulary:
 | `left-world` | The robot left the world. |
 | `simulation-broken` | The simulation broke, for example a non-finite physics state. |
 | `adapter-or-scenario-done` | The adapter or the scenario said the trial was done. |
+| `verdict-settled` | A live evaluator settled its verdict and ended the trial early. Run Integrity accepts the shorter run without grading the robot. |
 
-For a trial that ended on its own (termination `completed`), the check reports:
+For a trial that ended on its own (termination `completed` or `ended-early`), the check reports:
 
 - `missing-stop-reason`: the trial records no stop reason.
 - `unknown-stop-reason`: the recorded text is outside the vocabulary.
