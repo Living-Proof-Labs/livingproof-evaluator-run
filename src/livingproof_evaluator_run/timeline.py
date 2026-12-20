@@ -35,6 +35,8 @@ STOP_LABELS: dict[str, str] = {
     "time-limit": "Time limit",
     "non_finite_state": "Simulation broke",
     "simulation-broken": "Simulation broke",
+    "verdict_settled": "Verdict settled",
+    "verdict-settled": "Verdict settled",
 }
 
 _WIDTH = 760

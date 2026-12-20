@@ -798,6 +798,8 @@ def _run_summary(
             "left-world": "left the world (allowed by plan)",
             "time_limit": "stopped at the time limit as allowed",
             "time-limit": "stopped at the time limit as allowed",
+            "verdict_settled": "stopped early after a live verdict settled (allowed by plan)",
+            "verdict-settled": "stopped early after a live verdict settled (allowed by plan)",
         }
         c2 = (
             end_clauses[raw_end]

@@ -152,8 +152,8 @@
         "recording": {"$ref": "#/$defs/recording"},
         "observations": {"$ref": "#/$defs/observations"},
         "termination": {
-          "enum": ["completed", "timeout", "crash"],
-          "description": "completed means the trial ended on its own. timeout and crash mean it did not."
+          "enum": ["completed", "ended-early", "timeout", "crash"],
+          "description": "completed and ended-early mean the trial ended on its own. timeout and crash mean it did not."
         },
         "outcome": {
           "type": "string",
@@ -164,7 +164,7 @@
       "allOf": [
         {
           "if": {
-            "properties": {"termination": {"const": "completed"}},
+            "properties": {"termination": {"enum": ["completed", "ended-early"]}},
             "required": ["termination"]
           },
           "then": {"required": ["outcome"]}

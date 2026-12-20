@@ -152,8 +152,8 @@ The runner's words map to the contract's stop reasons: `crossed_exit` is `missio
 own examples use; no runner writes it today). A word with no mapping is kept as written and is
 reported as `unknown-stop-reason`.
 
-**The default allowed list** is `time-limit`, `mission-done`, `left-world` and
-`adapter-or-scenario-done`. It leaves out `simulation-broken`, so a trial whose physics state
+**The default allowed list** is `time-limit`, `mission-done`, `left-world`,
+`adapter-or-scenario-done` and `verdict-settled`. It leaves out `simulation-broken`, so a trial whose physics state
 went non-finite is a `disallowed-stop-reason` finding. **At 1.1.0 `simulation-broken` is never
 allowed**: a plan that lists it does not make it so, and the finding says the reason is never
 allowed (1.0.0 let a plan allow it). A

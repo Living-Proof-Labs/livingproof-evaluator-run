@@ -69,6 +69,7 @@ STOP_REASONS = (
     "left-world",
     "simulation-broken",
     "adapter-or-scenario-done",
+    "verdict-settled",
 )
 # What a plan allows when it declares nothing. simulation-broken is deliberately absent.
 DEFAULT_ALLOWED_STOP_REASONS = (
@@ -76,6 +77,7 @@ DEFAULT_ALLOWED_STOP_REASONS = (
     "mission-done",
     "left-world",
     "adapter-or-scenario-done",
+    "verdict-settled",
 )
 # The contract's category enum.
 CATEGORIES = (
@@ -93,6 +95,8 @@ END_TO_STOP_REASON = {
     "time_limit": "time-limit",
     "non_finite_state": "simulation-broken",
     "adapter_done": "adapter-or-scenario-done",
+    "verdict_settled": "verdict-settled",
+    "verdict-settled": "verdict-settled",
 }
 # The completeness category that reports a trial that did not end on its own.
 _COMPLETENESS_CATEGORY = {"timeout": "ended-by-timeout", "crash": "ended-by-crash"}
