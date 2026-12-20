@@ -297,7 +297,7 @@ def test_the_g1_settings_are_defaults_the_plan_declared_none_for(
     settings = [row for row in found if row["state"] == "setting"]
     by_label = {row["label"]: row for row in settings}
     assert by_label["Stop reasons allowed"]["detail"] == (
-        "time-limit, mission-done, left-world, adapter-or-scenario-done."
+        "time-limit, mission-done, left-world, adapter-or-scenario-done, verdict-settled."
         " simulation-broken is never allowed."
     )
     assert by_label["Stop reasons allowed"]["default"] is True

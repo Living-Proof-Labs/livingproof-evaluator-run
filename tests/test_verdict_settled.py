@@ -3,15 +3,17 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from pathlib import Path
 
 import pytest
 
-from contract_validation import load_integrity, schema_errors
-from livingproof_evaluator_run import evaluate, termination, timeline
+from contract_validation import INTEGRITY_SCHEMA_ROOT, load_integrity, schema_errors
+from livingproof_evaluator_run import termination, timeline
 from livingproof_evaluator_run.contract import integrity_rules
+from livingproof_evaluator_run.evaluate import evaluate, evaluate_evidence
 
 
 def _write_manifest(tmp_path: Path, end_value: str, *, allowed: list[str] | None = None) -> Path:
@@ -48,7 +50,7 @@ def test_verdict_settled_accepted_by_default_on_evidence_manifest(
 ) -> None:
     manifest_path = _write_manifest(tmp_path, end_value)
     out = tmp_path / "result.json"
-    assert evaluate.evaluate_evidence(manifest_path, out) == 0
+    assert evaluate_evidence(manifest_path, out) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
     by_id = {c["id"]: c for c in result["integrity"]["checks"]}
     assert by_id["completeness"]["success"] is True
@@ -65,7 +67,7 @@ def test_verdict_settled_disallowed_when_plan_omits_it(tmp_path: Path) -> None:
         allowed=["time-limit", "mission-done", "left-world"],
     )
     out = tmp_path / "result.json"
-    assert evaluate.evaluate_evidence(manifest_path, out) == 0
+    assert evaluate_evidence(manifest_path, out) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
     by_id = {c["id"]: c for c in result["integrity"]["checks"]}
     assert by_id["completeness"]["success"] is True
@@ -74,39 +76,23 @@ def test_verdict_settled_disallowed_when_plan_omits_it(tmp_path: Path) -> None:
 
 
 def test_ended_early_request_is_complete_and_judged_cleanly(tmp_path: Path) -> None:
-    request = {
-        "format": "livingproof-evaluator-request/1.0.0",
-        "inputs": [],
-        "integrity": {
-            "manifest": {
-                "id": "run-early",
-                "planned_trials": [{"id": "trial-early"}],
-            },
-            "trials": [
-                {
-                    "id": "trial-early",
-                    "input_sha256": "0" * 64,
-                    "recording": {"state": "present"},
-                    "observations": {"state": "present"},
-                    "termination": "ended-early",
-                    "outcome": "FAIL",
-                }
-            ],
-            "evidence": {
-                "termination": {
-                    "allowed_stop_reasons": list(termination.DEFAULT_ALLOWED_STOP_REASONS),
-                    "trials": [
-                        {
-                            "id": "trial-early",
-                            "stop_reason": "verdict-settled",
-                            "manifest_stop_reason": "verdict-settled",
-                        }
-                    ],
-                }
-            },
-        },
-    }
-    # Validate against the shipped request schema and termination stop_reason enum.
+    example = (
+        INTEGRITY_SCHEMA_ROOT.parent
+        / "examples"
+        / "integrity"
+        / "termination"
+        / "clean"
+        / "request.json"
+    )
+    request = copy.deepcopy(json.loads(example.read_text(encoding="utf-8")))
+    trial = request["integrity"]["trials"][0]
+    trial["termination"] = "ended-early"
+    trial["outcome"] = "FAIL"
+    term_ev = request["integrity"]["evidence"]["termination"]
+    term_ev["allowed_stop_reasons"] = list(termination.DEFAULT_ALLOWED_STOP_REASONS)
+    term_ev["trials"][0]["stop_reason"] = "verdict-settled"
+    term_ev["trials"][0]["manifest_stop_reason"] = "verdict-settled"
+
     assert (
         schema_errors(load_integrity("integrity/request.schema.json"), request["integrity"]) == []
     )
@@ -116,7 +102,7 @@ def test_ended_early_request_is_complete_and_judged_cleanly(tmp_path: Path) -> N
     req_path = tmp_path / "request.json"
     req_path.write_text(json.dumps(request), encoding="utf-8")
     out = tmp_path / "result.json"
-    assert evaluate.evaluate(req_path, out) == 0
+    assert evaluate(req_path, out) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
     by_id = {c["id"]: c for c in result["integrity"]["checks"]}
     assert by_id["completeness"]["success"] is True
@@ -127,7 +113,6 @@ def test_ended_early_request_is_complete_and_judged_cleanly(tmp_path: Path) -> N
     assert by_id["termination"]["findings"] == []
     assert by_id["termination"]["referrals"] == []
 
-    # Reference rule agrees on ended-early + verdict-settled.
     ref = integrity_rules.termination(request["integrity"], set(termination.STOP_REASONS))
     assert ref is not None
     assert ref["applicable"] is True

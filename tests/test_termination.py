@@ -48,8 +48,15 @@ VOCABULARY = {
     "left-world",
     "simulation-broken",
     "adapter-or-scenario-done",
+    "verdict-settled",
 }
-DEFAULT_ALLOWED = ["time-limit", "mission-done", "left-world", "adapter-or-scenario-done"]
+DEFAULT_ALLOWED = [
+    "time-limit",
+    "mission-done",
+    "left-world",
+    "adapter-or-scenario-done",
+    "verdict-settled",
+]
 
 
 def _copy(source: Path, tmp_path: Path) -> Path:
@@ -201,6 +208,8 @@ def test_the_runner_words_map_to_the_contract_vocabulary() -> None:
         "time_limit": "time-limit",
         "non_finite_state": "simulation-broken",
         "adapter_done": "adapter-or-scenario-done",
+        "verdict_settled": "verdict-settled",
+        "verdict-settled": "verdict-settled",
     }
     assert set(termination.END_TO_STOP_REASON.values()) <= VOCABULARY
 
