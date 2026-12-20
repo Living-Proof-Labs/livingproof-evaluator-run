@@ -121,7 +121,7 @@ jobs:
       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@d87ab14f07111fe6065bb0d93a06f81836423c49 # v1.5.21
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@9448184587b3e09e08d151315b994b79f2d7e7fc # v1.5.22
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
   manual:
@@ -300,7 +300,7 @@ jobs:
       github.repository == 'Living-Proof-Labs/livingproof-evaluator-run' && github.ref_protected
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@d87ab14f07111fe6065bb0d93a06f81836423c49 # v1.5.21
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@9448184587b3e09e08d151315b994b79f2d7e7fc # v1.5.22
     with:
       draft-release: true
   package-release:
@@ -637,7 +637,7 @@ jobs:
           test -f "${{ runner.temp }}/release-manual/index.html"
       - name: Assemble open PR previews
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@a8a5f41124b2ed115915e4562608fa6f2199bf77 # v2.7.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@50c38a6ed991a96ba1c218b19500ea55f9b50e31 # v2.8.0
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml
@@ -646,7 +646,7 @@ jobs:
       - name: Deploy GitHub Pages
         if: steps.assemble.outputs.published == 'true'
         id: deployment
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@a8a5f41124b2ed115915e4562608fa6f2199bf77 # v2.7.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@50c38a6ed991a96ba1c218b19500ea55f9b50e31 # v2.8.0
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
 
