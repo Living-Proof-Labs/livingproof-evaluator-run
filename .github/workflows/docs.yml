@@ -80,7 +80,7 @@ jobs:
           enable-cache: false
       - run: uv sync --locked
       - name: Stage shared docs theme
-        uses: Living-Proof-Labs/living-proof-labs.github.io@cdce4062150763a88dc59ab2452b22dccff50153 # v2.8.3
+        uses: Living-Proof-Labs/living-proof-labs.github.io@d2f3e6b049be39ad72f373f4e5f4d05bea2d346d # v2.9.0
         with:
           destination: artifacts/docs-brand.css
       - run: uv run --no-sync python tools/docs.py
