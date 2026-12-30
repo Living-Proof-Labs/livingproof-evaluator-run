@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.27-development@sha256:3421a7069fd4e2080ea4f812e3d30d4feda65cb7bec1597fed1cd14304472560
+      image: ghcr.io/living-proof-labs/livingproof:17.9.31-development@sha256:94c303ec4f492027544c6a73ed40dfe10db78c9485a2f2f590a577c969bc8d45
       options: --user root
     defaults:
       run:
@@ -56,7 +56,7 @@ jobs:
           printf 'ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
       - name: Build wheel, source archive and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@d1061e88d40f49e0b0aef8b02c726ea6b08dc767 # v1.4.10
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@3eb4692fd4a036a26d94fa10776da1e7db6a1fd3 # v1.4.11
         with:
           out-dir: dist
           smoke-import: livingproof_evaluator_run
@@ -189,10 +189,10 @@ jobs:
           (cd smoke-image/candidate && sha256sum --strict --ignore-missing -c SHA256SUMS)
       - name: Build the smoke image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@b06cb344ea2e86a2e486f62d654634358de512c8 # v17.9.27
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@f9f231176e0192ceae84a94660b71d45d432cbbb # v17.9.31
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.9.27@sha256:e94d986e6ef8422a8fe813b0478d662f27bf7be560866c165281ea10713f511f
+          base-image: ghcr.io/living-proof-labs/livingproof:17.9.31@sha256:90a9205cf9ea87b10c3b130a1e66af0e8ca93791c2c07ca31d6cc7fe8e9aaf92
           wheel-dir: smoke-image/candidate
           post-install: pip check
       - name: Verify runtime stack constraints in the smoke image
@@ -209,13 +209,13 @@ jobs:
             "$SMOKE_IMAGE" /tmp/runtime_constraints.py keep > "$RUNNER_TEMP/smoke-keep.txt"
           diff -u "$RUNNER_TEMP/base-keep.txt" "$RUNNER_TEMP/smoke-keep.txt"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@b06cb344ea2e86a2e486f62d654634358de512c8 # v17.9.27
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@f9f231176e0192ceae84a94660b71d45d432cbbb # v17.9.31
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
       - name: Run verify-action with the G1 robot and this commit's Run Integrity
         id: verify
-        uses: Living-Proof-Labs/verify-action@af286f841b5d735098820663df6559c17e262b66 # v2.0.25
+        uses: Living-Proof-Labs/verify-action@71b0e4a24060ef405b2f87d6c7dac1fcf597c34d # v2.0.26
         with:
           config: smoke-g1/verifier/run-integrity.json
           output: ${{ runner.temp }}/smoke-results
@@ -243,7 +243,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@b06cb344ea2e86a2e486f62d654634358de512c8 # v17.9.27
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@f9f231176e0192ceae84a94660b71d45d432cbbb # v17.9.31
     permissions:
       contents: read
       actions: read
@@ -317,7 +317,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.27-development@sha256:3421a7069fd4e2080ea4f812e3d30d4feda65cb7bec1597fed1cd14304472560
+      image: ghcr.io/living-proof-labs/livingproof:17.9.31-development@sha256:94c303ec4f492027544c6a73ed40dfe10db78c9485a2f2f590a577c969bc8d45
       options: --user root
     defaults:
       run:
@@ -354,7 +354,7 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=all)"
       - name: Build wheel, source archive and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@d1061e88d40f49e0b0aef8b02c726ea6b08dc767 # v1.4.10
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@3eb4692fd4a036a26d94fa10776da1e7db6a1fd3 # v1.4.11
         with:
           out-dir: dist
           smoke-import: livingproof_evaluator_run
@@ -411,7 +411,7 @@ jobs:
           printf '%s  SHA256SUMS\n' "$CHECKSUM_DIGEST" | sha256sum --check --strict
           sha256sum --check --strict SHA256SUMS
       - name: Publish verified distributions and verify anonymous downloads
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@e84ec0c0542cbb7519607ec4d3dcd440697f3cfe # v10.0.64
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@8a5fbd231930689b53dbcd43b7e65818b8c394cb # v10.0.65
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           asset-policy: strict
@@ -444,7 +444,7 @@ jobs:
       group: run-integrity-pypi-queue-${{ github.sha }}
       cancel-in-progress: false
     steps:
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@d1061e88d40f49e0b0aef8b02c726ea6b08dc767 # v1.4.10
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@3eb4692fd4a036a26d94fa10776da1e7db6a1fd3 # v1.4.11
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           source-sha: ${{ github.sha }}
@@ -637,7 +637,7 @@ jobs:
           test -f "${{ runner.temp }}/release-manual/index.html"
       - name: Assemble open PR previews
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@05bf8df31bf9a999aa0a72944fe9f7c33650cf68 # v2.9.8
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@29320e52986dbdea51db144dc312be1d42825ce8 # v2.11.0
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml
@@ -646,7 +646,7 @@ jobs:
       - name: Deploy GitHub Pages
         if: steps.assemble.outputs.published == 'true'
         id: deployment
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@05bf8df31bf9a999aa0a72944fe9f7c33650cf68 # v2.9.8
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@29320e52986dbdea51db144dc312be1d42825ce8 # v2.11.0
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
 
