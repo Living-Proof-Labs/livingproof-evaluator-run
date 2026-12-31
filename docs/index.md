@@ -287,10 +287,11 @@ applicable, not refused. A media directory with no `media.json` at all is also n
 it was. At recording 1.0.0, which predates this rule, a broken `media.json` stays not applicable.
 
 With nothing judged, or no media, the check is not applicable: it reports no percentage and no
-`limits`, and `not_checked` is empty. A run with no media passes as it did before this check, and
-its card carries no note about it. A run with media but no usable gap limit is also not
-applicable, with an empty `not_checked` and one note that the limit is not declared: it does not
-list each trial as `not-recorded`.
+`limits`, and `not_checked` is empty. A run with no `--media` directory passes as it did before
+this check: its `success_copy` carries no note about it, and its `Recordings are usable` fact
+explains that no separate recording directory with `media.json` was provided. A run with media but
+no usable gap limit is also not applicable, with an empty `not_checked` and one note that the limit
+is not declared: it does not list each trial as `not-recorded`.
 
 **Truncation is reported once.** A recording with no valid footer is `truncated-recording` from
 `completeness`, which is why `recording` lists the trial `not-present` and says nothing else. On a
