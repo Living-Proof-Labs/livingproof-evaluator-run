@@ -145,7 +145,8 @@ def test_no_recording_omits_svg_and_explains_why(tmp_path: Path) -> None:
     assert rec_check["applicable"] is False
     assert (
         rec_check["summary"] == "Not checked: no separate recording directory with media.json was "
-        "provided to this evaluator, so any trial video or observation files were not checked here."
+        "provided to this evaluator, so trial video and observation recording files were not "
+        "checked here."
     )
     run_summary = doc["integrity"]["run"]["summary"]
     assert (
@@ -158,7 +159,7 @@ def test_no_recording_omits_svg_and_explains_why(tmp_path: Path) -> None:
     assert rec_fact["state"] == "not_checked"
     assert rec_fact["detail"] == (
         "No separate recording directory with media.json was provided to this evaluator, "
-        "so any trial video or observation files were not checked here."
+        "so trial video and observation recording files were not checked here."
     )
     assert "MCAP" not in rec_fact["detail"]
 

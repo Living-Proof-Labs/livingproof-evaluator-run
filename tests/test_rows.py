@@ -746,3 +746,21 @@ def test_every_example_result_writes_its_rows_as_descriptor_facts(
         assert "facts" not in document["descriptor"]
     assert len(document["descriptor"]["facts"]) <= rows.MAX_ROWS
     assert base._validate(document) == []
+
+
+def test_why_prefers_not_applicable_reason_and_ignores_blank_or_punctuation_only() -> None:
+    report = writer.Report(
+        check={"id": "recording", "applicable": False, "success": True},
+        notes=["Not checked: recording, fallback note reason."],
+        not_applicable_reason="explicit reason...",
+    )
+    assert rows._why(report) == "Explicit reason."
+
+    empty = writer.Report(
+        check={"id": "recording", "applicable": False, "success": True},
+        notes=["Not checked: recording, note reason."],
+        not_applicable_reason=" ... ",
+    )
+    assert rows._why(empty) == "Note reason."
+    empty.notes = []
+    assert rows._why(empty) == "Nothing in this run applied to it."

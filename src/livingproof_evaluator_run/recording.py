@@ -81,7 +81,7 @@ CAP_SUMMARY = (
 # A run may still contain a trial video or observation files outside this index.
 NO_MEDIA_REASON = (
     "no separate recording directory with media.json was provided to this evaluator, "
-    "so any trial video or observation files were not checked here"
+    "so trial video and observation recording files were not checked here"
 )
 # The contract's category enum, in the order the rules report them within a trial.
 CATEGORIES = (

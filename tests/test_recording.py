@@ -178,7 +178,7 @@ def test_no_media_is_not_applicable(tmp_path: Path) -> None:
         ),
         "summary": (
             "Not checked: no separate recording directory with media.json was provided to this "
-            "evaluator, so any trial video or observation files were not checked here."
+            "evaluator, so trial video and observation recording files were not checked here."
         ),
     }
     assert document["integrity"]["run"]["percentage"] == 100
