@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.33-development@sha256:b2581e561be3c51bacd0b2dff68f76c4af85f0df728033af0923113b4b24314c
+      image: ghcr.io/living-proof-labs/livingproof:17.9.34-development@sha256:60b67f5d474785cfa0c22787b0f1194dfbf22e0d59b1a493f4b979b98125c36a
       options: --user root
     defaults:
       run:
@@ -192,7 +192,7 @@ jobs:
         uses: Living-Proof-Labs/livingproof/.github/actions/system-test@3d2d028d9c0c33eba488dcec636a975c88d7c4e2 # v17.9.34
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.9.33@sha256:6f8e5233f216990624d968a7d3d80f4775d78e0646a07e9a245fd9bb6d3be81c
+          base-image: ghcr.io/living-proof-labs/livingproof:17.9.34@sha256:0d3b039bb821e49f4fa7070fc60a9b347128dbed5d5d5adf9e8d4a4664e43d19
           wheel-dir: smoke-image/candidate
           post-install: pip check
       - name: Verify runtime stack constraints in the smoke image
@@ -317,7 +317,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.33-development@sha256:b2581e561be3c51bacd0b2dff68f76c4af85f0df728033af0923113b4b24314c
+      image: ghcr.io/living-proof-labs/livingproof:17.9.34-development@sha256:60b67f5d474785cfa0c22787b0f1194dfbf22e0d59b1a493f4b979b98125c36a
       options: --user root
     defaults:
       run:
