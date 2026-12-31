@@ -134,6 +134,10 @@ def _why(report: Any) -> str:
         if found:
             why = found["why"]
             return why[:1].upper() + why[1:] + "."
+    reason = getattr(report, "not_applicable_reason", None)
+    if isinstance(reason, str) and reason.strip():
+        why = reason.strip().rstrip(".")
+        return why[:1].upper() + why[1:] + "."
     return "Nothing in this run applied to it."
 
 

@@ -77,6 +77,12 @@ PREVIOUS_VERSIONS = ("1.0.0", "1.1.0")
 CAP_SUMMARY = (
     "The recording expands past the evaluator's size limit when decompressed, so it was not read."
 )
+# Why the recording check is not applicable when no --media directory is passed.
+# A run may still contain a trial video or observation files outside this index.
+NO_MEDIA_REASON = (
+    "no separate recording directory with media.json was provided to this evaluator, "
+    "so any trial video or observation files were not checked here"
+)
 # The contract's category enum, in the order the rules report them within a trial.
 CATEGORIES = (
     "mcap-incomplete",
@@ -743,13 +749,14 @@ def from_evidence(
     if read is None:
         read = read_media(media, trial)
     if read is None:
-        # No media directory is not a finding about this run, so it adds no note: a note on every
-        # run without media would push a pass sentence off the 400-character card.
+        # No media directory is not a finding about this run, so it adds no note.
+        # The reason still reaches checks[].summary and descriptor.facts via
+        # not_applicable_reason.
         return Outcome(
             False,
             version=version,
             not_checked=None if old else [],
-            reason="no recording directory was provided",
+            reason=NO_MEDIA_REASON,
         )
     name = trial["name"] if trial else None
     ids = [name] if name else []

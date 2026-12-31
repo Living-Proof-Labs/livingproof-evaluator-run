@@ -143,9 +143,24 @@ def test_no_recording_omits_svg_and_explains_why(tmp_path: Path) -> None:
     assert base.validate_document(doc) == []
     rec_check = next(c for c in doc["integrity"]["checks"] if c["id"] == "recording")
     assert rec_check["applicable"] is False
-    assert "no recording directory" in rec_check["summary"].lower()
-    assert "no recording" in doc["integrity"]["run"]["summary"].lower()
+    assert (
+        rec_check["summary"] == "Not checked: no separate recording directory with media.json was "
+        "provided to this evaluator, so any trial video or observation files were not checked here."
+    )
+    run_summary = doc["integrity"]["run"]["summary"]
+    assert (
+        "recording checks were not run because no separate recording directory "
+        "with media.json was provided" in run_summary
+    )
+    assert "no recording was provided" not in run_summary.lower()
     assert "Not checked: recording" not in doc["descriptor"].get("success_copy", "")
+    rec_fact = next(f for f in doc["descriptor"]["facts"] if f["label"] == "Recordings are usable")
+    assert rec_fact["state"] == "not_checked"
+    assert rec_fact["detail"] == (
+        "No separate recording directory with media.json was provided to this evaluator, "
+        "so any trial video or observation files were not checked here."
+    )
+    assert "MCAP" not in rec_fact["detail"]
 
 
 @pytest.mark.parametrize(
