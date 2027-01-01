@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Validate freshly assembled origin Run Integrity reports and write publication metadata."""
+"""Validate freshly assembled origin Run Integrity reports and write publication metadata.
+
+Full contract schema and ``livingproof_results.conformance_problems`` validation run upstream
+in ``tools/smoke_proof.py`` before this script checks the assembled viewer, evaluator set,
+provenance, replay media, and ``publication.json``.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +17,7 @@ from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
-from livingproof_evaluator_run.identity import EVALUATOR_ID, semver
+from livingproof_evaluator_run.identity import _PEP440_DEV, _SEMVER, EVALUATOR_ID, semver
 
 ALLOWED_EVALUATORS = {EVALUATOR_ID}
 FORBIDDEN_EVALUATORS = {"ai-agent"}
@@ -21,6 +26,7 @@ RESULT_2X = re.compile(r"livingproof-evaluator-result/2\.(0|[1-9][0-9]*)\.(0|[1-
 IMAGE_TAG_VERSION = re.compile(r":(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?:@|$)")
 RUN_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
+COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
 WEBM_MAGIC = b"\x1a\x45\xdf\xa3"
 
 
@@ -71,12 +77,29 @@ def _resolve_regular_file(root: Path, rel: str, label: str) -> Path:
     return current
 
 
-def _has_video_header(data: bytes, path: str) -> bool:
+def _has_video_header(header: bytes, path: str) -> bool:
     if path.endswith(".webm"):
-        return len(data) >= 4 and data.startswith(WEBM_MAGIC)
+        return len(header) >= 4 and header.startswith(WEBM_MAGIC)
     if path.endswith(".mp4"):
-        return len(data) >= 12 and data[4:8] == b"ftyp"
+        return len(header) >= 12 and header[4:8] == b"ftyp"
     return False
+
+
+def _file_sha256_and_header(path: Path, header_len: int = 12) -> tuple[str, bytes]:
+    digest = hashlib.sha256()
+    header = bytearray()
+    with path.open("rb") as handle:
+        while chunk := handle.read(65536):
+            if len(header) < header_len:
+                header.extend(chunk[: header_len - len(header)])
+            digest.update(chunk)
+    return digest.hexdigest(), bytes(header)
+
+
+def _parse_version(raw: str) -> str:
+    if not (_SEMVER.fullmatch(raw) or _PEP440_DEV.fullmatch(raw)):
+        raise SystemExit(f"Invalid evaluator version {raw!r}: expected SemVer or PEP 440 dev")
+    return semver(raw)
 
 
 def _expected_image_version(runtime_image: str) -> str | None:
@@ -134,18 +157,22 @@ def _validate_asset_refs(reports_dir: Path, index_html_path: Path) -> None:
         raise SystemExit("Assembled reports index.html does not load app.js")
     if not parser.stylesheets:
         raise SystemExit("Assembled reports index.html does not link a stylesheet")
-    for asset_ref in [*app_scripts, *parser.stylesheets]:
+    for asset_ref in [*parser.scripts, *parser.stylesheets]:
         parsed = urlsplit(asset_ref)
         if parsed.scheme or parsed.netloc or parsed.query or parsed.fragment:
             raise SystemExit(f"Assembled reports index.html references unsafe asset {asset_ref!r}")
-        _resolve_regular_file(reports_dir, parsed.path, "report asset")
+        asset_path = _resolve_regular_file(reports_dir, parsed.path, "report asset")
+        if asset_path.stat().st_size == 0:
+            raise SystemExit(f"Assembled reports index.html references empty asset {asset_ref!r}")
 
 
-def _validate_sha256(data: bytes, declared_sha: object, run_id: str, label: str, rel: str) -> None:
+def _validate_sha256(
+    actual_sha: str, declared_sha: object, run_id: str, label: str, rel: str
+) -> None:
     if (
         not isinstance(declared_sha, str)
         or SHA256_PATTERN.fullmatch(declared_sha) is None
-        or hashlib.sha256(data).hexdigest() != declared_sha
+        or actual_sha != declared_sha
     ):
         raise SystemExit(f"Run {run_id} {label} SHA-256 mismatch: {rel}")
 
@@ -175,7 +202,9 @@ def finalize(
     if runs_root.is_symlink() or not runs_root.is_dir():
         raise SystemExit(f"Missing runs directory under {reports_dir}")
 
-    detected_version = semver(evaluator_version) if evaluator_version else ""
+    if release_commit and COMMIT_PATTERN.fullmatch(release_commit) is None:
+        raise SystemExit(f"Invalid release commit {release_commit!r}: expected 40 hex characters")
+    detected_version = _parse_version(evaluator_version) if evaluator_version else ""
     expected_image_version = _expected_image_version(runtime_image)
     if runtime_image and not expected_image_version:
         raise SystemExit(f"Could not determine runtime image version from {runtime_image!r}")
@@ -192,6 +221,11 @@ def finalize(
         if run_id in seen_run_ids:
             raise SystemExit(f"Assembled report index lists duplicate run id {run_id!r}")
         seen_run_ids.add(run_id)
+        entry_manifest = entry.get("manifest")
+        if entry_manifest is not None and entry_manifest != f"runs/{run_id}/run.json":
+            raise SystemExit(
+                f"Assembled report index run {run_id} has unexpected manifest {entry_manifest!r}"
+            )
 
         run_dir = runs_root / run_id
         if run_dir.is_symlink() or not run_dir.resolve().is_relative_to(runs_root.resolve()):
@@ -263,32 +297,41 @@ def finalize(
         artifacts = manifest.get("artifacts")
         if not isinstance(artifacts, list):
             raise SystemExit(f"Run {run_id} has malformed artifacts list")
-        listed_results = {
-            a.get("path"): a
-            for a in artifacts
-            if isinstance(a, dict)
-            and a.get("role") == "evaluator-result"
-            and (a.get("producer") == EVALUATOR_ID or a.get("evaluator") == EVALUATOR_ID)
-            and isinstance(a.get("path"), str)
-        }
+        listed_results: dict[str, dict] = {}
+        for artifact in artifacts:
+            if not isinstance(artifact, dict) or artifact.get("role") != "evaluator-result":
+                continue
+            producer = artifact.get("producer") or artifact.get("evaluator")
+            if producer != EVALUATOR_ID:
+                raise SystemExit(
+                    f"Run {run_id} contains evaluator-result artifact from unexpected producer "
+                    f"{producer!r}"
+                )
+            path = artifact.get("path")
+            if not isinstance(path, str) or path in listed_results:
+                raise SystemExit(f"Run {run_id} contains invalid or duplicate result artifact path")
+            listed_results[path] = artifact
         result_paths = (
             integrity_entry["artifacts"] if "artifacts" in integrity_entry else list(listed_results)
         )
         if not isinstance(result_paths, list) or not result_paths:
             raise SystemExit(f"Run {run_id} has no {EVALUATOR_ID} result artifact")
+        if not all(isinstance(p, str) for p in result_paths) or len(set(result_paths)) != len(
+            result_paths
+        ):
+            raise SystemExit(f"Run {run_id} has invalid or duplicate result paths")
 
         result_summaries: list[dict] = []
         for rel in result_paths:
-            artifact = listed_results.get(rel) if isinstance(rel, str) else None
+            artifact = listed_results.get(rel)
             if artifact is None:
                 raise SystemExit(
                     f"Run {run_id} result {rel!r} is not listed as an evaluator-result artifact"
                 )
-            raw_result = _resolve_regular_file(
-                run_dir, rel, f"run {run_id} evaluator result"
-            ).read_bytes()
-            _validate_sha256(raw_result, artifact.get("sha256"), run_id, "evaluator result", rel)
-            document = json.loads(raw_result.decode("utf-8"))
+            result_path = _resolve_regular_file(run_dir, rel, f"run {run_id} evaluator result")
+            actual_sha, _ = _file_sha256_and_header(result_path, header_len=0)
+            _validate_sha256(actual_sha, artifact.get("sha256"), run_id, "evaluator result", rel)
+            document = json.loads(result_path.read_text(encoding="utf-8"))
             if not isinstance(document, dict) or not RESULT_2X.fullmatch(
                 str(document.get("format"))
             ):
@@ -321,6 +364,7 @@ def finalize(
             a
             for a in artifacts
             if isinstance(a, dict)
+            and a.get("role") == "video"
             and isinstance(a.get("path"), str)
             and a["path"].endswith((".webm", ".mp4"))
         ]
@@ -328,12 +372,11 @@ def finalize(
             raise SystemExit(f"Run {run_id} is missing recorded video replay media")
         for artifact in video_artifacts:
             rel = artifact["path"]
-            raw_video = _resolve_regular_file(
-                run_dir, rel, f"run {run_id} video replay"
-            ).read_bytes()
-            if not _has_video_header(raw_video, rel):
+            video_path = _resolve_regular_file(run_dir, rel, f"run {run_id} video replay")
+            actual_sha, header = _file_sha256_and_header(video_path)
+            if not _has_video_header(header, rel):
                 raise SystemExit(f"Run {run_id} video replay has invalid container header: {rel}")
-            _validate_sha256(raw_video, artifact.get("sha256"), run_id, "video replay", rel)
+            _validate_sha256(actual_sha, artifact.get("sha256"), run_id, "video replay", rel)
 
         trial = manifest.get("trial")
         trial_name = trial.get("name") if isinstance(trial, dict) else None
@@ -351,6 +394,16 @@ def finalize(
                 "revision": manifest.get("revision"),
                 "detail": f"index.html#run={run_id}&evaluator={EVALUATOR_ID}",
             }
+        )
+
+    extra_runs = sorted(
+        entry.name for entry in runs_root.iterdir() if entry.name not in seen_run_ids
+    )
+    if extra_runs:
+        raise SystemExit(f"Assembled reports contain unlisted entries under runs/: {extra_runs}")
+    if release_tag and release_tag != f"v{detected_version}":
+        raise SystemExit(
+            f"Release tag {release_tag!r} does not match evaluator version {detected_version!r}"
         )
 
     publication = {

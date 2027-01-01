@@ -51,20 +51,29 @@ def _make_reports(
     image_version: str | None = IMAGE_VERSION,
     video_rel: str | None = VIDEO_REL,
     video_bytes: bytes = WEBM_BYTES,
+    video_role: str = "video",
     extra_evaluators: list[dict] | None = None,
+    extra_artifacts: list[dict] | None = None,
     result_doc: dict | None = None,
+    result_paths: list[str] | None = None,
+    index_manifest: str | None = None,
 ) -> Path:
     reports = tmp_path / "reports"
     reports.mkdir(parents=True, exist_ok=True)
     (reports / "index.html").write_text(
         '<!doctype html><html><head><link rel="stylesheet" href="assets/style.css">'
+        '<script src="run-files.js" defer></script>'
         '<script type="module" src="./app.js"></script></head><body></body></html>\n',
         encoding="utf-8",
     )
+    (reports / "run-files.js").write_text("window.runFiles = {};\n", encoding="utf-8")
     (reports / "app.js").write_text("console.log('ok');\n", encoding="utf-8")
     (reports / "assets").mkdir()
     (reports / "assets/style.css").write_text("body {}\n", encoding="utf-8")
-    (reports / "index.json").write_text(json.dumps({"runs": [{"id": RUN_ID}]}), encoding="utf-8")
+    run_entry: dict = {"id": RUN_ID}
+    if index_manifest is not None:
+        run_entry["manifest"] = index_manifest
+    (reports / "index.json").write_text(json.dumps({"runs": [run_entry]}), encoding="utf-8")
 
     run_dir = reports / "runs" / RUN_ID
     result_path = run_dir / RESULT_REL
@@ -87,12 +96,14 @@ def _make_reports(
         video_path.write_bytes(video_bytes)
         artifacts.append(
             {
-                "role": "video",
+                "role": video_role,
                 "path": video_rel,
                 "sha256": hashlib.sha256(video_bytes).hexdigest(),
                 "media_type": "video/mp4" if video_rel.endswith(".mp4") else "video/webm",
             }
         )
+    if extra_artifacts:
+        artifacts.extend(extra_artifacts)
 
     provenance: dict = {"commit": commit}
     if image_version is not None:
@@ -102,7 +113,7 @@ def _make_reports(
         {
             "id": "livingproof-run-integrity",
             "version": version,
-            "artifacts": [RESULT_REL],
+            "artifacts": [RESULT_REL] if result_paths is None else result_paths,
         }
     ]
     if extra_evaluators:
@@ -122,7 +133,7 @@ def _make_reports(
 
 
 def test_finalize_writes_publication_and_check_only_verifies(tmp_path: Path) -> None:
-    reports = _make_reports(tmp_path)
+    reports = _make_reports(tmp_path, index_manifest=f"runs/{RUN_ID}/run.json")
     publication = origin_reports.finalize(
         reports,
         evaluator_version="3.2.17",
@@ -199,11 +210,21 @@ def test_finalize_rejects_disallowed_or_unexpected_evaluators(
         origin_reports.finalize(reports)
 
 
-def test_finalize_rejects_missing_or_mismatched_assets(tmp_path: Path) -> None:
+def test_finalize_rejects_missing_empty_or_unsafe_assets(tmp_path: Path) -> None:
     reports = _make_reports(tmp_path)
     (reports / "app.js").unlink()
     with pytest.raises(SystemExit, match="Missing report asset"):
         origin_reports.finalize(reports)
+
+    reports_helper = _make_reports(tmp_path / "helper")
+    (reports_helper / "run-files.js").unlink()
+    with pytest.raises(SystemExit, match="Missing report asset"):
+        origin_reports.finalize(reports_helper)
+
+    reports_empty = _make_reports(tmp_path / "empty")
+    (reports_empty / "run-files.js").write_text("", encoding="utf-8")
+    with pytest.raises(SystemExit, match="empty asset"):
+        origin_reports.finalize(reports_empty)
 
     reports2 = _make_reports(tmp_path / "second")
     (reports2 / "index.html").write_text(
@@ -215,10 +236,12 @@ def test_finalize_rejects_missing_or_mismatched_assets(tmp_path: Path) -> None:
         origin_reports.finalize(reports2)
 
 
-def test_finalize_rejects_provenance_and_version_mismatches(tmp_path: Path) -> None:
+def test_finalize_rejects_provenance_version_and_cli_mismatches(tmp_path: Path) -> None:
     reports = _make_reports(tmp_path, commit="c" * 40)
     with pytest.raises(SystemExit, match="recorded commit"):
         origin_reports.finalize(reports, release_commit=COMMIT)
+    with pytest.raises(SystemExit, match="Invalid release commit"):
+        origin_reports.finalize(reports, release_commit="not-a-sha")
 
     reports2 = _make_reports(tmp_path / "img", image_version="16.0.0")
     with pytest.raises(SystemExit, match="recorded image version"):
@@ -227,6 +250,39 @@ def test_finalize_rejects_provenance_and_version_mismatches(tmp_path: Path) -> N
     reports3 = _make_reports(tmp_path / "ver", version="3.2.17")
     with pytest.raises(SystemExit, match="recorded livingproof-run-integrity version"):
         origin_reports.finalize(reports3, evaluator_version="3.2.18")
+    with pytest.raises(SystemExit, match="Invalid evaluator version"):
+        origin_reports.finalize(reports3, evaluator_version="v3.2.17")
+    with pytest.raises(SystemExit, match="Release tag"):
+        origin_reports.finalize(reports3, evaluator_version="3.2.17", release_tag="v9.9.9")
+
+
+def test_finalize_rejects_extra_result_artifacts_duplicates_and_runs(tmp_path: Path) -> None:
+    reports_extra = _make_reports(
+        tmp_path / "extra",
+        extra_artifacts=[
+            {
+                "role": "evaluator-result",
+                "path": "evaluators/ai-agent/result.json",
+                "producer": "ai-agent",
+                "sha256": "0" * 64,
+            }
+        ],
+    )
+    with pytest.raises(SystemExit, match="unexpected producer"):
+        origin_reports.finalize(reports_extra)
+
+    reports_dup = _make_reports(tmp_path / "dup", result_paths=[RESULT_REL, RESULT_REL])
+    with pytest.raises(SystemExit, match="duplicate result paths"):
+        origin_reports.finalize(reports_dup)
+
+    reports_manifest = _make_reports(tmp_path / "manifest", index_manifest="runs/other/run.json")
+    with pytest.raises(SystemExit, match="unexpected manifest"):
+        origin_reports.finalize(reports_manifest)
+
+    reports_unlisted = _make_reports(tmp_path / "unlisted")
+    (reports_unlisted / "runs" / "stray").mkdir()
+    with pytest.raises(SystemExit, match="unlisted entries under runs/"):
+        origin_reports.finalize(reports_unlisted)
 
 
 def test_finalize_rejects_tampered_result_or_bad_check(tmp_path: Path) -> None:
@@ -243,10 +299,14 @@ def test_finalize_rejects_tampered_result_or_bad_check(tmp_path: Path) -> None:
         origin_reports.finalize(reports2)
 
 
-def test_finalize_rejects_missing_corrupt_or_symlink_video(tmp_path: Path) -> None:
+def test_finalize_rejects_missing_wrong_role_corrupt_or_symlink_video(tmp_path: Path) -> None:
     reports_missing = _make_reports(tmp_path / "missing", video_rel=None)
     with pytest.raises(SystemExit, match="missing recorded video replay media"):
         origin_reports.finalize(reports_missing)
+
+    reports_role = _make_reports(tmp_path / "role", video_role="other")
+    with pytest.raises(SystemExit, match="missing recorded video replay media"):
+        origin_reports.finalize(reports_role)
 
     reports_bad = _make_reports(tmp_path / "bad", video_bytes=b"not-a-video")
     with pytest.raises(SystemExit, match="invalid container header"):

@@ -170,6 +170,10 @@ jobs:
           wheel="livingproof_evaluator_run-${MANUAL_VERSION}-py3-none-any.whl"
           rm -rf "${RUNNER_TEMP}/release-wheel"
           mkdir -p "${RUNNER_TEMP}/release-wheel"
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" | jq -e --arg tag "$RELEASE_TAG" '
+            .tag_name == $tag and .draft == false and .prerelease == false and
+            (.published_at | type == "string" and length > 0)
+          ' >/dev/null
           gh release download "$RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --pattern "$wheel" \
@@ -189,6 +193,20 @@ jobs:
           base-image: ${{ steps.runtime-image.outputs.ref }}
           wheel-dir: ${{ runner.temp }}/release-wheel
           post-install: pip check
+      - name: Verify runtime stack constraints in the release image
+        if: inputs.report-artifact-id == ''
+        env:
+          BASE_IMAGE: ${{ steps.runtime-image.outputs.ref }}
+          RELEASE_IMAGE: ${{ steps.overlay.outputs.image }}
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint /opt/livingproof/bin/python \
+            -v "$PWD/tools/smoke/runtime_constraints.py:/tmp/runtime_constraints.py:ro" \
+            "$BASE_IMAGE" /tmp/runtime_constraints.py keep > "$RUNNER_TEMP/base-keep.txt"
+          docker run --rm --network none --entrypoint /opt/livingproof/bin/python \
+            -v "$PWD/tools/smoke/runtime_constraints.py:/tmp/runtime_constraints.py:ro" \
+            "$RELEASE_IMAGE" /tmp/runtime_constraints.py keep > "$RUNNER_TEMP/release-keep.txt"
+          diff -u "$RUNNER_TEMP/base-keep.txt" "$RUNNER_TEMP/release-keep.txt"
       - name: Put the release runtime CLI first on PATH
         if: inputs.report-artifact-id == ''
         uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d497fffe6d0947873bfd20b4cfe8200e7b862d4 # v17.9.39
@@ -422,31 +440,36 @@ jobs:
               ]
               if not app_scripts or not assets.styles:
                   raise SystemExit('Pages tar report index is missing app.js or stylesheet')
-              for ref in [*app_scripts, *assets.styles]:
+              for ref in [*assets.scripts, *assets.styles]:
                   parsed = urllib.parse.urlsplit(ref)
                   if parsed.scheme or parsed.netloc or parsed.query or parsed.fragment:
                       raise SystemExit(f'Pages tar report index references unsafe asset: {ref!r}')
-                  rel = parsed.path.removeprefix('./')
-                  parts = pathlib.PurePosixPath(rel).parts
                   if (
-                      not rel
-                      or rel.startswith('/')
-                      or rel.endswith('/')
-                      or '\\' in rel
-                      or '%' in rel
-                      or any(ord(ch) < 32 or ord(ch) == 127 for ch in rel)
-                      or not parts
-                      or any(part in {'', '.', '..'} for part in parts)
+                      not parsed.path
+                      or parsed.path.startswith('/')
+                      or parsed.path.endswith('/')
+                      or '\\' in parsed.path
+                      or '%' in parsed.path
+                      or any(ord(ch) < 32 or ord(ch) == 127 for ch in parsed.path)
                   ):
                       raise SystemExit(f'Pages tar report index references unsafe asset: {ref!r}')
+                  parts = pathlib.PurePosixPath(parsed.path).parts
+                  if not parts or any(part in {'', '.', '..'} for part in parts):
+                      raise SystemExit(f'Pages tar report index references unsafe asset: {ref!r}')
+                  rel = '/'.join(parts)
                   if not regular_bytes(tar, './reports/' + rel):
                       raise SystemExit(f'Pages tar report asset is empty: {rel}')
 
-              regular_bytes(tar, './reports/index.json')
+              index = json.loads(regular_bytes(tar, './reports/index.json'))
+              index_runs = index.get('runs')
+              if not isinstance(index_runs, list) or not index_runs:
+                  raise SystemExit('Pages tar origin report index.json lists no runs')
               publication = json.loads(regular_bytes(tar, './reports/publication.json'))
               if (
                   publication.get('release_commit') != os.environ['SOURCE_SHA']
                   or publication.get('evaluator_id') != 'livingproof-run-integrity'
+                  or not isinstance(publication.get('runtime_image'), str)
+                  or not publication.get('runtime_image', '').strip()
                   or not publication.get('runs')
               ):
                   raise SystemExit('Pages tar origin report publication record is invalid')
@@ -457,6 +480,9 @@ jobs:
                       or publication.get('evaluator_version') != version
                   ):
                       raise SystemExit('Pages tar origin report release version/tag mismatch')
+              elif publication.get('release_tag') is not None:
+                  raise SystemExit('Pages tar PR preview origin report must not set release_tag')
+              pub_ids = []
               for run in publication['runs']:
                   run_id = run.get('id', '')
                   if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', run_id):
@@ -464,5 +490,15 @@ jobs:
                   if run.get('detail') != f'index.html#run={run_id}&evaluator=livingproof-run-integrity':
                       raise SystemExit(f'Pages tar origin report has unexpected detail link for {run_id}')
                   regular_bytes(tar, f'./reports/runs/{run_id}/run.json')
+                  pub_ids.append(run_id)
+              index_ids = []
+              for entry in index_runs:
+                  entry_id = entry.get('id') if isinstance(entry, dict) else None
+                  entry_manifest = entry.get('manifest') if isinstance(entry, dict) else None
+                  if entry_manifest is not None and entry_manifest != f'runs/{entry_id}/run.json':
+                      raise SystemExit(f'Pages tar report index.json has unexpected manifest: {entry_manifest!r}')
+                  index_ids.append(entry_id)
+              if set(index_ids) != set(pub_ids) or len(index_ids) != len(pub_ids):
+                  raise SystemExit('Pages tar report index.json runs differ from publication.json')
           print(f"Verified Pages tar {metadata['version']} and origin report for exact source {metadata['source_commit']}")
           PY
