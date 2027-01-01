@@ -44,7 +44,7 @@ def test_verification_gates_the_release_not_the_manual():
 
 def test_the_main_manual_is_built_after_the_release_from_its_outputs():
     manual = jobs()["manual-release"]
-    assert needs(manual) == {"release", "publish-release"}
+    assert needs(manual) == {"release", "package-release", "publish-release"}
     assert manual["uses"] == "./.github/workflows/docs.yml"
     assert manual["with"]["version"] == "${{ needs.release.outputs.version }}"
     assert manual["with"]["source-commit"] == "${{ needs.release.outputs.commit }}"

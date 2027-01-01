@@ -132,12 +132,34 @@ def test_renovate_tracks_overlay_base_image_alongside_container_and_action() -> 
 
 def test_required_smoke_keeps_its_named_config_and_exact_candidate_evidence() -> None:
     workflow = (ROOT / ".github/workflows/verify.yml").read_text(encoding="utf-8")
+    docs = (ROOT / ".github/workflows/docs.yml").read_text(encoding="utf-8")
     config = json.loads((ROOT / "tools/smoke/verifier.json").read_text(encoding="utf-8"))
-    assert "cp tools/smoke/verifier.json smoke-g1/verifier/run-integrity.json" in workflow
-    assert "config: smoke-g1/verifier/run-integrity.json" in workflow
+    world = json.loads((ROOT / "tools/smoke/hallway-open.json").read_text(encoding="utf-8"))
+    assert "livingproof-unitree-g1" not in workflow
+    assert "livingproof-unitree-g1" not in docs
+    assert "config: tools/smoke/verifier.json" in workflow
+    assert "config: tools/smoke/verifier.json" in docs
     assert config["format"] == "livingproof-verifier-config/2.0.0"
     assert "evidence_manifest" not in config["trial"]
     assert config["trial"]["name"] == "unitree-g1-stock-mujoco-hallway"
+    assert config["trial"]["world"]["document"] == "hallway-open.json"
+    assert world["id"] == config["trial"]["world"]["id"]
+    assert world["content_version"] == config["trial"]["world"]["version"]
     assert "artifact-ids: ${{ needs.package-candidate.outputs.artifact-id }}" in workflow
     assert "VERSION: ${{ needs.package-candidate.outputs.version }}" in workflow
     assert 'tools/smoke_proof.py --run-json "$RUN_JSON" --version "$VERSION"' in workflow
+    assert "Living-Proof-Labs/report-action@" in workflow
+    assert "Living-Proof-Labs/report-action@" in docs
+    assert "tools/origin_reports.py" in workflow
+    assert "tools/origin_reports.py" in docs
+    for prefix in (
+        "Living-Proof-Labs/livingproof/.github/actions/system-test@",
+        "Living-Proof-Labs/verify-action@",
+        "Living-Proof-Labs/report-action@",
+    ):
+        verify_pins = set(
+            re.findall(re.escape(prefix) + r"([0-9a-f]{40} # v\d+\.\d+\.\d+)", workflow)
+        )
+        docs_pins = set(re.findall(re.escape(prefix) + r"([0-9a-f]{40} # v\d+\.\d+\.\d+)", docs))
+        assert len(verify_pins) == 1
+        assert docs_pins == verify_pins
