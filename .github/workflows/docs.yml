@@ -103,7 +103,7 @@ jobs:
           enable-cache: false
       - run: uv sync --locked
       - name: Stage shared docs theme
-        uses: Living-Proof-Labs/living-proof-labs.github.io@e598840887dbfa37acac9847efea57172f0b4c72 # v2.14.3
+        uses: Living-Proof-Labs/living-proof-labs.github.io@06340f28edfc6f942a9fc1c914748e2560208f28 # v2.14.7
         with:
           destination: artifacts/docs-brand.css
       - run: uv run --no-sync python tools/docs.py
@@ -216,7 +216,7 @@ jobs:
       - name: Run verify-action for the released origin Run Integrity report
         id: verify-origin
         if: inputs.report-artifact-id == ''
-        uses: Living-Proof-Labs/verify-action@b4c650de20f615e566fa9422fb3e15a0e525d59a # v2.0.29
+        uses: Living-Proof-Labs/verify-action@9d66f8aa627b06c34231fdcc9626b6608f4884df # v2.0.30
         with:
           config: tools/smoke/verifier.json
           output: ${{ runner.temp }}/origin-results
