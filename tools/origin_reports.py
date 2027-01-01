@@ -27,6 +27,9 @@ IMAGE_TAG_VERSION = re.compile(r":(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?:@|$)"
 RUN_ID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
+PEP440_DEV_LOCAL = re.compile(
+    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?\.dev(0|[1-9]\d*)\+[0-9A-Za-z.-]+$"
+)
 WEBM_MAGIC = b"\x1a\x45\xdf\xa3"
 
 
@@ -97,7 +100,9 @@ def _file_sha256_and_header(path: Path, header_len: int = 12) -> tuple[str, byte
 
 
 def _parse_version(raw: str) -> str:
-    if not (_SEMVER.fullmatch(raw) or _PEP440_DEV.fullmatch(raw)):
+    if not (
+        _SEMVER.fullmatch(raw) or _PEP440_DEV.fullmatch(raw) or PEP440_DEV_LOCAL.fullmatch(raw)
+    ):
         raise SystemExit(f"Invalid evaluator version {raw!r}: expected SemVer or PEP 440 dev")
     return semver(raw)
 
@@ -301,11 +306,15 @@ def finalize(
         for artifact in artifacts:
             if not isinstance(artifact, dict) or artifact.get("role") != "evaluator-result":
                 continue
-            producer = artifact.get("producer") or artifact.get("evaluator")
-            if producer != EVALUATOR_ID:
+            owners = {
+                owner
+                for owner in (artifact.get("producer"), artifact.get("evaluator"))
+                if owner is not None
+            }
+            if owners != {EVALUATOR_ID}:
                 raise SystemExit(
                     f"Run {run_id} contains evaluator-result artifact from unexpected producer "
-                    f"{producer!r}"
+                    f"{sorted(str(o) for o in owners)!r}"
                 )
             path = artifact.get("path")
             if not isinstance(path, str) or path in listed_results:

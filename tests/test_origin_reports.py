@@ -271,6 +271,31 @@ def test_finalize_rejects_extra_result_artifacts_duplicates_and_runs(tmp_path: P
     with pytest.raises(SystemExit, match="unexpected producer"):
         origin_reports.finalize(reports_extra)
 
+    reports_dev_local = _make_reports(tmp_path / "dev_local", version="0.1.0")
+    pub_dev_local = origin_reports.finalize(
+        reports_dev_local,
+        evaluator_version="3.3.0.dev44+gha.53118130218.1",
+        release_commit=COMMIT,
+        runtime_image=RUNTIME_IMAGE,
+    )
+    assert pub_dev_local["evaluator_version"] == "0.1.0"
+    assert pub_dev_local["release_tag"] is None
+
+    reports_conflict = _make_reports(
+        tmp_path / "conflict",
+        extra_artifacts=[
+            {
+                "role": "evaluator-result",
+                "path": "evaluators/other/result.json",
+                "producer": "livingproof-run-integrity",
+                "evaluator": "ai-agent",
+                "sha256": "0" * 64,
+            }
+        ],
+    )
+    with pytest.raises(SystemExit, match="unexpected producer"):
+        origin_reports.finalize(reports_conflict)
+
     reports_dup = _make_reports(tmp_path / "dup", result_paths=[RESULT_REL, RESULT_REL])
     with pytest.raises(SystemExit, match="duplicate result paths"):
         origin_reports.finalize(reports_dup)
