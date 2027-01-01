@@ -27,17 +27,30 @@ deploys that tar. A main run with no release due does not build or deploy.
 
 The Run Integrity smoke records one verify-action run of the released Living
 Proof image's Unitree G1, MuJoCo, and Verifier with this commit's candidate Run
-Integrity wheel. Verifier generates the manifest for the named hallway trial;
-the smoke uploads the run folder as
-`run-integrity-smoke-results-<run>-<attempt>` (14 days). `tools/smoke_proof.py`
-then requires Run Integrity at the candidate's version, a
+Integrity wheel, using the local `tools/smoke/verifier.json` and
+`tools/smoke/hallway-open.json` fixture (no external repository checkout). Verifier
+generates the manifest for the named hallway trial; the smoke uploads the run
+folder as `run-integrity-smoke-results-<run>-<attempt>` (14 days).
+`tools/smoke_proof.py` then requires Run Integrity at the candidate's version, a
 `livingproof-evaluator-result/2.x` result that matches the contract, and a
 status for each of the five checks. A check that grades FAIL, or is not
 applicable, is a status; a missing check or a check with no status fails it.
+`report-action` then assembles the origin report from that run folder using the
+same prepared image, `tools/origin_reports.py` validates provenance, the
+`livingproof-run-integrity`-only evaluator set, interactive viewer assets, and
+replay video integrity before writing `publication.json`, and pull request
+previews embed that validated report under `site/reports/`.
+
+On `main`, after `release` and `publish-release` publish `v<version>`, the
+`manual-release` job installs the exact released wheel from `package-release`
+into the pinned `livingproof` runtime image, runs `verify-action`,
+`tools/smoke_proof.py`, `report-action`, and `tools/origin_reports.py`, and
+includes the validated origin report inside the deployed Pages tar.
 
 To retry a Pages delivery after publication, use **Verify → Run workflow** on
 `main` with the existing stable tag (`vX.Y.Z`) that points to current `main`.
-This read-only release check rebuilds and verifies the same versioned manual
+This read-only release check downloads the published release wheel, verifies
+`SHA256SUMS`, rebuilds and verifies the same versioned manual and origin report
 without invoking the release writer. This does not redeploy older commits or
 unpublished tags.
 

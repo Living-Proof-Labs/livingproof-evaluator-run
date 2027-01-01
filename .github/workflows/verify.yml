@@ -125,14 +125,16 @@ jobs:
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
   manual:
-    # Pull request preview from the candidate, and the workflow_dispatch retry of an
-    # existing published tag. A main push builds manual-release after the release (#106).
-    needs: [version]
+    # Pull request preview from the candidate smoke report, and the workflow_dispatch retry of
+    # an existing published tag. A main push builds manual-release after the release (#106).
+    needs: [version, package-candidate, smoke]
     if: >-
       !cancelled() &&
       needs.version.result == 'success' &&
-      ((github.event_name == 'pull_request' && github.base_ref == 'main') ||
-       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'))
+      ((github.event_name == 'pull_request' && github.base_ref == 'main' &&
+        needs.package-candidate.result == 'success' && needs.smoke.result == 'success') ||
+       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+        needs.package-candidate.result == 'skipped' && needs.smoke.result == 'skipped'))
     permissions:
       contents: read
       actions: read
@@ -142,13 +144,17 @@ jobs:
       version: ${{ needs.version.outputs.semver-version }}
       plan-run: ${{ needs.version.outputs.run-id }}
       plan-attempt: ${{ needs.version.outputs.run-attempt }}
+      release-tag: ${{ inputs.release_tag || '' }}
+      report-artifact-id: ${{ needs.smoke.outputs.report-artifact-id }}
+      evaluator-version: ${{ needs.package-candidate.outputs.version }}
   smoke:
     name: Run Integrity smoke
     # One verify-action run of the released image's G1 and MuJoCo, with this commit's
     # candidate Run Integrity wheel and the image's matching Verifier and CLI
-    # (system-test prepare-image), then tools/smoke_proof.py. The proof needs Run Integrity at the
-    # candidate's version, a 2.x result valid against the contract, and a status for each of
-    # the five checks. A check that grades FAIL is a status, not a failed smoke.
+    # (system-test prepare-image), then tools/smoke_proof.py, report-action, and
+    # tools/origin_reports.py. The proof needs Run Integrity at the candidate's version,
+    # a 2.x result valid against the contract, and a status for each of the five checks.
+    # A check that grades FAIL is a status, not a failed smoke.
     # The host runs the actions and the image runs the livingproof command: a container job
     # leaves github.action_path on the host, so verify-action cannot start in one.
     needs: [package-candidate, verify]
@@ -159,20 +165,12 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
+    outputs:
+      report-artifact-id: ${{ steps.report-artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-          fetch-tags: true
-      # Only the hallway document comes from this checkout; the robot executable is in the image.
-      - name: Check out the versioned G1 hallway fixture
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: Living-Proof-Labs/livingproof-unitree-g1
-          ref: 6298779f888ccd164e877c4483b0634c5dad8fc6 # v5.0.6
-          path: smoke-g1
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
@@ -182,10 +180,9 @@ jobs:
           artifact-ids: ${{ needs.package-candidate.outputs.artifact-id }}
           path: smoke-image/candidate
           merge-multiple: true
-      - name: Stage smoke config and check candidate checksums
+      - name: Check candidate checksums
         run: |
           set -euo pipefail
-          cp tools/smoke/verifier.json smoke-g1/verifier/run-integrity.json
           (cd smoke-image/candidate && sha256sum --strict --ignore-missing -c SHA256SUMS)
       - name: Build the smoke image
         id: image
@@ -217,11 +214,12 @@ jobs:
         id: verify
         uses: Living-Proof-Labs/verify-action@b4c650de20f615e566fa9422fb3e15a0e525d59a # v2.0.29
         with:
-          config: smoke-g1/verifier/run-integrity.json
+          config: tools/smoke/verifier.json
           output: ${{ runner.temp }}/smoke-results
           evaluators: ${{ github.workspace }}/livingproof-evaluator.json
           robot: g1
           sim: mujoco
+          commit: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Upload the run folder
         if: always() && steps.verify.outputs.run_id != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -239,6 +237,35 @@ jobs:
           bash tools/in_image.sh uv sync --locked
           bash tools/in_image.sh uv run --no-sync python tools/smoke_proof.py --run-json "$RUN_JSON" --version "$VERSION" > "$RUNNER_TEMP/proof.json"
           { echo '### Run Integrity smoke'; echo; echo '```json'; cat "$RUNNER_TEMP/proof.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Assemble origin Run Integrity report
+        uses: Living-Proof-Labs/report-action@cbcce6008aefadd93dd467b5d13ced9c967aaf75 # v1.14.0
+        with:
+          results-dir: ${{ runner.temp }}/smoke-results
+          output: ${{ runner.temp }}/smoke-reports
+          image: ${{ steps.image.outputs.image }}
+          upload-artifact: "false"
+      - name: Validate origin Run Integrity report
+        env:
+          VERSION: ${{ needs.package-candidate.outputs.version }}
+          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUNTIME_IMAGE: ${{ needs.package-candidate.outputs.smoke-image-ref }}
+        run: |
+          set -euo pipefail
+          bash tools/in_image.sh uv run --no-sync python tools/origin_reports.py \
+            "${{ runner.temp }}/smoke-reports" \
+            --version "$VERSION" \
+            --commit "$SOURCE_COMMIT" \
+            --runtime-image "$RUNTIME_IMAGE"
+          { echo '### Origin Run Integrity report'; echo; echo '```json'; cat "${{ runner.temp }}/smoke-reports/publication.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the origin Run Integrity report
+        id: report-artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: run-integrity-smoke-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/smoke-reports
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
   system-test:
     name: system-test (not required)
     needs: [package-candidate]
@@ -450,14 +477,15 @@ jobs:
           source-sha: ${{ github.sha }}
           source-event: push-attempt
   manual-release:
-    # Release-first (#106): the Pages manual for the release's version and commit,
-    # built only when this push published tag v<version> at github.sha.
-    needs: [release, publish-release]
+    # Release-first (#106): the Pages manual and origin report for the release's version and
+    # commit, built only when this push published tag v<version> at github.sha.
+    needs: [release, package-release, publish-release]
     if: >-
       !cancelled() &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.release.result == 'success' &&
       needs.release.outputs.draft-created == 'true' &&
+      needs.package-release.result == 'success' &&
       needs.publish-release.result == 'success' &&
       needs.release.outputs.version != '' &&
       needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) &&
@@ -471,6 +499,9 @@ jobs:
       version: ${{ needs.release.outputs.version }}
       plan-run: ${{ github.run_id }}
       plan-attempt: ${{ github.run_attempt }}
+      release-tag: ${{ needs.release.outputs.git-tag }}
+      release-wheel-artifact-id: ${{ needs.package-release.outputs.artifact-id }}
+      release-wheel-checksum-digest: ${{ needs.package-release.outputs.checksum-digest }}
   deploy:
     # A main push deploys manual-release; the workflow_dispatch retry deploys manual.
     needs: [manual, manual-release, release, publish-release]
