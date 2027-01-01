@@ -814,8 +814,11 @@ def _run_summary(
     if rec is None or not rec["applicable"]:
         c3_standalone = True
         summary_lower = str((rec or {}).get("summary") or "").lower()
-        if "no recording directory" in summary_lower:
-            c3 = "no recording was provided to check"
+        if recording.NO_MEDIA_REASON.lower() in summary_lower:
+            c3 = (
+                "recording checks were not run because no separate recording directory "
+                "with media.json was provided"
+            )
         else:
             c3 = "its recording could not be checked"
     elif rec["success"]:

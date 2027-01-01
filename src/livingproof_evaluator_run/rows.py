@@ -129,6 +129,11 @@ def gap_setting(max_gap_seconds: object) -> dict[str, str | bool]:
 
 def _why(report: Any) -> str:
     """The one-line reason a check did not apply, from the sentence the check wrote."""
+    reason = getattr(report, "not_applicable_reason", None)
+    if isinstance(reason, str):
+        why = reason.strip().rstrip(".")
+        if why:
+            return why[:1].upper() + why[1:] + "."
     for note in report.notes:
         found = _NOT_CHECKED_NOTE.match(note)
         if found:

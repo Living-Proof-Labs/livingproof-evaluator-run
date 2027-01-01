@@ -176,7 +176,10 @@ def test_no_media_is_not_applicable(tmp_path: Path) -> None:
             "Checks that every required channel recorded messages without gaps over the limit "
             "or backwards timestamps."
         ),
-        "summary": "Not checked: no recording directory was provided.",
+        "summary": (
+            "Not checked: no separate recording directory with media.json was provided to this "
+            "evaluator, so trial video and observation recording files were not checked here."
+        ),
     }
     assert document["integrity"]["run"]["percentage"] == 100
     # No media directory at all is not a finding about the run, so the card carries no note.
