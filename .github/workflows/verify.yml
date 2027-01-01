@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.38-development@sha256:8a46b73a72e0713d76a9929511b60c078b10c151a8fea894537104bfaebdf6bc
+      image: ghcr.io/living-proof-labs/livingproof:17.9.39-development@sha256:ad762ae014e6435e749a1f79e573a72c70074bbda2d88c076b7416b79c249c46
       options: --user root
     defaults:
       run:
@@ -189,10 +189,10 @@ jobs:
           (cd smoke-image/candidate && sha256sum --strict --ignore-missing -c SHA256SUMS)
       - name: Build the smoke image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@e9e3b4a754bb7113b3021d1ae5504adade3ff37c # v17.9.38
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d497fffe6d0947873bfd20b4cfe8200e7b862d4 # v17.9.39
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.9.38@sha256:aa55fafd0a217513e0d0e2b043611c279a13d8b15f6c41deebf5c7069b00e36d
+          base-image: ghcr.io/living-proof-labs/livingproof:17.9.39@sha256:b121121f1bec7bff111e8ca6fe28f76e4da9f4f77b2090c8d7a12212b8200de3
           wheel-dir: smoke-image/candidate
           post-install: pip check
       - name: Verify runtime stack constraints in the smoke image
@@ -209,7 +209,7 @@ jobs:
             "$SMOKE_IMAGE" /tmp/runtime_constraints.py keep > "$RUNNER_TEMP/smoke-keep.txt"
           diff -u "$RUNNER_TEMP/base-keep.txt" "$RUNNER_TEMP/smoke-keep.txt"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@e9e3b4a754bb7113b3021d1ae5504adade3ff37c # v17.9.38
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d497fffe6d0947873bfd20b4cfe8200e7b862d4 # v17.9.39
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
@@ -243,7 +243,7 @@ jobs:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@e9e3b4a754bb7113b3021d1ae5504adade3ff37c # v17.9.38
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@9d497fffe6d0947873bfd20b4cfe8200e7b862d4 # v17.9.39
     permissions:
       contents: read
       actions: read
@@ -317,7 +317,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.38-development@sha256:8a46b73a72e0713d76a9929511b60c078b10c151a8fea894537104bfaebdf6bc
+      image: ghcr.io/living-proof-labs/livingproof:17.9.39-development@sha256:ad762ae014e6435e749a1f79e573a72c70074bbda2d88c076b7416b79c249c46
       options: --user root
     defaults:
       run:
