@@ -135,12 +135,17 @@ class PreserveReportsTest(unittest.TestCase):
             (self.site / "404.html").read_bytes(),
         )
 
-    def test_rejects_symlink_error_page_target(self):
+    def test_rejects_non_file_error_page_target(self):
         self.destination.parent.mkdir(parents=True)
         real = self.root / "real-404.html"
         real.write_bytes(b"real")
         (self.destination.parent / "404.html").symlink_to(real)
-        with self.assertRaisesRegex(ValueError, "symlink 404.html"):
+        with self.assertRaisesRegex(ValueError, "non-file 404.html target"):
+            self.restore()
+        self.assertFalse(self.destination.exists())
+        (self.destination.parent / "404.html").unlink()
+        (self.destination.parent / "404.html").mkdir()
+        with self.assertRaisesRegex(ValueError, "non-file 404.html target"):
             self.restore()
         self.assertFalse(self.destination.exists())
 

@@ -208,6 +208,10 @@ def test_release_reports_publish_versioned_catalog_without_changing_pr_previews(
     assert publish["uses"] == assemble["uses"]
     assert publish["with"]["viewer-dir"] == "${{ runner.temp }}/origin-viewer"
     assert publish["with"]["report-version"] == "${{ inputs.version }}"
+    assert (
+        publish["with"]["previous-site"]
+        == "https://docs.livingprooflabs.com/livingproof-evaluator-run/"
+    )
     assert publish["with"]["output"] == "${{ github.workspace }}/site/reports"
     assert publish["with"]["image"] == "${{ steps.runtime-image.outputs.ref }}"
     assert publish["with"]["upload-artifact"] == "false"

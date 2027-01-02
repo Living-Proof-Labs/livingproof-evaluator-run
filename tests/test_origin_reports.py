@@ -457,6 +457,12 @@ def test_finalize_root_rejects_invalid_catalog_and_inputs(tmp_path: Path) -> Non
     with pytest.raises(SystemExit, match="catalog count"):
         origin_reports.finalize_root(bad_count, report_version="3.3.6")
 
+    bool_count = _make_versioned_catalog(
+        tmp_path / "bool_count", versions={"3.3.6": {"count": True}}
+    )
+    with pytest.raises(SystemExit, match="catalog count"):
+        origin_reports.finalize_root(bool_count, report_version="3.3.6")
+
     comment_link = _make_versioned_catalog(
         tmp_path / "comment_link", catalog_html='<!-- href="3.3.6/index.html" -->'
     )

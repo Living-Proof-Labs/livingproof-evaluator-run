@@ -46,14 +46,14 @@ On `main`, after `release` and `publish-release` publish `v<version>`, the
 into the pinned `livingproof` runtime image, runs `verify-action`,
 `tools/smoke_proof.py`, a first `report-action` pass assembling a rolling viewer
 into `${RUNNER_TEMP}/origin-viewer`, and `tools/origin_reports.py`. A second
-`report-action` pass (`viewer-dir` and `report-version`) then publishes that
-validated viewer into `site/reports/<version>/` under a
-`livingproof-versioned-reports/2` catalog, and
-`tools/origin_reports.py --finalize-root` writes root
-`site/reports/publication.json`. The initial bootstrap cutover omits
-`previous-site` because the prior rolling `reports/index.json` is not a
-`livingproof-versioned-reports/2` catalog; the follow-up cutover enables
-`previous-site` to carry earlier versions forward.
+`report-action` pass (`viewer-dir`, `report-version`, and `previous-site`)
+then carries earlier versions forward from the live site (up to the default
+10 newest versions within the 950 MB site cap), publishes the validated viewer
+into `site/reports/<version>/` under the `livingproof-versioned-reports/2`
+catalog bootstrapped in `v3.4.0`, and writes `site/404.html` with the
+`/livingproof-evaluator-run/` site prefix.
+`tools/origin_reports.py --finalize-root` then writes root
+`site/reports/publication.json`.
 
 To retry a Pages delivery after publication, use **Verify → Run workflow** on
 `main` with the existing stable tag (`vX.Y.Z`) that points to current `main`.
