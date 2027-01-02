@@ -22,9 +22,12 @@ def test_ordinary_checks_and_verified_manual_precede_exact_release():
     jobs = workflow_config["jobs"]
     assert "release_tag" in workflow_config["on"]["workflow_dispatch"]["inputs"]
     assert jobs["version"]["permissions"] == {"contents": "read"}
-    assert set(jobs["manual"]["needs"]) == {"version"}
+    assert set(jobs["manual"]["needs"]) == {"version", "package-candidate", "smoke"}
     assert jobs["manual"]["with"]["version"] == "${{ needs.version.outputs.semver-version }}"
     assert jobs["manual"]["with"]["source-commit"] == "${{ needs.version.outputs.commit }}"
+    assert jobs["manual"]["with"]["report-artifact-id"] == (
+        "${{ needs.smoke.outputs.report-artifact-id }}"
+    )
     assert "pytest -q --junitxml=artifacts/tests.xml" in " ".join(
         step.get("run", "") for step in jobs["verify"]["steps"]
     )
@@ -34,9 +37,12 @@ def test_ordinary_checks_and_verified_manual_precede_exact_release():
     assert "github.event_name == 'push' && github.ref == 'refs/heads/main'" in writer["if"]
     assert writer["with"] == {"draft-release": "true"}
     after = jobs["manual-release"]
-    assert set(after["needs"]) == {"release", "publish-release"}
+    assert set(after["needs"]) == {"release", "package-release", "publish-release"}
     assert after["with"]["version"] == "${{ needs.release.outputs.version }}"
     assert after["with"]["source-commit"] == "${{ needs.release.outputs.commit }}"
+    assert after["with"]["release-wheel-artifact-id"] == (
+        "${{ needs.package-release.outputs.artifact-id }}"
+    )
 
 
 def test_verified_tar_is_attempt_scoped_and_deploy_uses_producer_name():

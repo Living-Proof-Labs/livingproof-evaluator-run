@@ -22,8 +22,7 @@ The implementation descriptor is [`livingproof-evaluator.json`](livingproof-eval
 
 The result is a `livingproof-evaluator-result/2.0.0` document. It has no `evaluator.kind`. When no check applies the run is `INCONCLUSIVE` (status and conclusion), `success` is false and there is no `percentage`: nothing was judged, so it is not graded. Checks that do not compare everything list what they left out in `not_checked`. A `livingproof-evaluator-request` whose recording state contradicts its evidence is malformed: the command exits 2 and writes no result. A failed check reports test-system status `ERROR` and conclusion `INCONCLUSIVE`. It never changes a robot grade.
 
-**Documentation** — [manual source](docs/index.md)
-(publication pending; no verified live manual yet).
+**Documentation** — [published manual](https://docs.livingprooflabs.com/livingproof-evaluator-run/) · [manual source](docs/index.md).
 
 [Documentation home](https://docs.livingprooflabs.com/) ·
 [Build and verification](docs/verification.md) ·

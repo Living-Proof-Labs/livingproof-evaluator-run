@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.34-development@sha256:60b67f5d474785cfa0c22787b0f1194dfbf22e0d59b1a493f4b979b98125c36a
+      image: ghcr.io/living-proof-labs/livingproof:18.0.3-development@sha256:581fc34a0df8c5fe9d666fba30407e6cd059d5846eba30e635540db3f483fcb2
       options: --user root
     defaults:
       run:
@@ -56,7 +56,7 @@ jobs:
           printf 'ref=%s\n' "$ref" >> "$GITHUB_OUTPUT"
       - name: Build wheel, source archive and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@d3254ba995c77f2e0a1729170e87933ac422144e # v1.4.14
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@d1e5207906f2a09c5980dac8ca3ca0688bd64eed # v1.4.18
         with:
           out-dir: dist
           smoke-import: livingproof_evaluator_run
@@ -121,18 +121,20 @@ jobs:
       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@2855bcd6c1f9cf2ff675f5111dfc988beb004a50 # v1.5.35
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@dda765ceae1c638c816b567e04368553ae97025e # v1.5.40
     with:
       replay-tag: ${{ inputs.release_tag || '' }}
   manual:
-    # Pull request preview from the candidate, and the workflow_dispatch retry of an
-    # existing published tag. A main push builds manual-release after the release (#106).
-    needs: [version]
+    # Pull request preview from the candidate smoke report, and the workflow_dispatch retry of
+    # an existing published tag. A main push builds manual-release after the release (#106).
+    needs: [version, package-candidate, smoke]
     if: >-
       !cancelled() &&
       needs.version.result == 'success' &&
-      ((github.event_name == 'pull_request' && github.base_ref == 'main') ||
-       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'))
+      ((github.event_name == 'pull_request' && github.base_ref == 'main' &&
+        needs.package-candidate.result == 'success' && needs.smoke.result == 'success') ||
+       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+        needs.package-candidate.result == 'skipped' && needs.smoke.result == 'skipped'))
     permissions:
       contents: read
       actions: read
@@ -142,13 +144,17 @@ jobs:
       version: ${{ needs.version.outputs.semver-version }}
       plan-run: ${{ needs.version.outputs.run-id }}
       plan-attempt: ${{ needs.version.outputs.run-attempt }}
+      release-tag: ${{ inputs.release_tag || '' }}
+      report-artifact-id: ${{ needs.smoke.outputs.report-artifact-id }}
+      evaluator-version: ${{ needs.package-candidate.outputs.version }}
   smoke:
     name: Run Integrity smoke
     # One verify-action run of the released image's G1 and MuJoCo, with this commit's
     # candidate Run Integrity wheel and the image's matching Verifier and CLI
-    # (system-test prepare-image), then tools/smoke_proof.py. The proof needs Run Integrity at the
-    # candidate's version, a 2.x result valid against the contract, and a status for each of
-    # the five checks. A check that grades FAIL is a status, not a failed smoke.
+    # (system-test prepare-image), then tools/smoke_proof.py, report-action, and
+    # tools/origin_reports.py. The proof needs Run Integrity at the candidate's version,
+    # a 2.x result valid against the contract, and a status for each of the five checks.
+    # A check that grades FAIL is a status, not a failed smoke.
     # The host runs the actions and the image runs the livingproof command: a container job
     # leaves github.action_path on the host, so verify-action cannot start in one.
     needs: [package-candidate, verify]
@@ -159,20 +165,12 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
+    outputs:
+      report-artifact-id: ${{ steps.report-artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-          fetch-depth: 0
-          fetch-tags: true
-      # Only the hallway document comes from this checkout; the robot executable is in the image.
-      - name: Check out the versioned G1 hallway fixture
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: Living-Proof-Labs/livingproof-unitree-g1
-          ref: 6298779f888ccd164e877c4483b0634c5dad8fc6 # v5.0.6
-          path: smoke-g1
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
@@ -182,17 +180,16 @@ jobs:
           artifact-ids: ${{ needs.package-candidate.outputs.artifact-id }}
           path: smoke-image/candidate
           merge-multiple: true
-      - name: Stage smoke config and check candidate checksums
+      - name: Check candidate checksums
         run: |
           set -euo pipefail
-          cp tools/smoke/verifier.json smoke-g1/verifier/run-integrity.json
           (cd smoke-image/candidate && sha256sum --strict --ignore-missing -c SHA256SUMS)
       - name: Build the smoke image
         id: image
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@3d2d028d9c0c33eba488dcec636a975c88d7c4e2 # v17.9.34
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@84e77a4f4ad584a53e17d3439e43ebcbb2f2ea17 # v18.0.3
         with:
           step: prepare-image
-          base-image: ghcr.io/living-proof-labs/livingproof:17.9.34@sha256:0d3b039bb821e49f4fa7070fc60a9b347128dbed5d5d5adf9e8d4a4664e43d19
+          base-image: ghcr.io/living-proof-labs/livingproof:18.0.3@sha256:4174ae4d52b06fba438f2a8becb9c81cf33b7106bd7e5bafae0c4f2b2f07394c
           wheel-dir: smoke-image/candidate
           post-install: pip check
       - name: Verify runtime stack constraints in the smoke image
@@ -209,19 +206,20 @@ jobs:
             "$SMOKE_IMAGE" /tmp/runtime_constraints.py keep > "$RUNNER_TEMP/smoke-keep.txt"
           diff -u "$RUNNER_TEMP/base-keep.txt" "$RUNNER_TEMP/smoke-keep.txt"
       - name: Put the image command first on PATH
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@3d2d028d9c0c33eba488dcec636a975c88d7c4e2 # v17.9.34
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@84e77a4f4ad584a53e17d3439e43ebcbb2f2ea17 # v18.0.3
         with:
           step: setup-shim
           image: ${{ steps.image.outputs.image }}
       - name: Run verify-action with the G1 robot and this commit's Run Integrity
         id: verify
-        uses: Living-Proof-Labs/verify-action@2e389f2416c01ba602dc2adc6989a6c348dcb6a8 # v2.0.27
+        uses: Living-Proof-Labs/verify-action@d6d98f324c04b8140450b6108727eb0de084af8d # v2.0.32
         with:
-          config: smoke-g1/verifier/run-integrity.json
+          config: tools/smoke/verifier.json
           output: ${{ runner.temp }}/smoke-results
           evaluators: ${{ github.workspace }}/livingproof-evaluator.json
           robot: g1
           sim: mujoco
+          commit: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Upload the run folder
         if: always() && steps.verify.outputs.run_id != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -239,11 +237,40 @@ jobs:
           bash tools/in_image.sh uv sync --locked
           bash tools/in_image.sh uv run --no-sync python tools/smoke_proof.py --run-json "$RUN_JSON" --version "$VERSION" > "$RUNNER_TEMP/proof.json"
           { echo '### Run Integrity smoke'; echo; echo '```json'; cat "$RUNNER_TEMP/proof.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Assemble origin Run Integrity report
+        uses: Living-Proof-Labs/report-action@bee93e61ff1f8eb0a525e8a2f519211911741d9e # v1.14.4
+        with:
+          results-dir: ${{ runner.temp }}/smoke-results
+          output: ${{ runner.temp }}/smoke-reports
+          image: ${{ steps.image.outputs.image }}
+          upload-artifact: "false"
+      - name: Validate origin Run Integrity report
+        env:
+          VERSION: ${{ needs.package-candidate.outputs.version }}
+          SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUNTIME_IMAGE: ${{ needs.package-candidate.outputs.smoke-image-ref }}
+        run: |
+          set -euo pipefail
+          bash tools/in_image.sh uv run --no-sync python tools/origin_reports.py \
+            "${{ runner.temp }}/smoke-reports" \
+            --version "$VERSION" \
+            --commit "$SOURCE_COMMIT" \
+            --runtime-image "$RUNTIME_IMAGE"
+          { echo '### Origin Run Integrity report'; echo; echo '```json'; cat "${{ runner.temp }}/smoke-reports/publication.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the origin Run Integrity report
+        id: report-artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: run-integrity-smoke-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/smoke-reports
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
   system-test:
     name: system-test (not required)
     needs: [package-candidate]
     if: ${{ !cancelled() && needs.package-candidate.result == 'success' }}
-    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@3d2d028d9c0c33eba488dcec636a975c88d7c4e2 # v17.9.34
+    uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@84e77a4f4ad584a53e17d3439e43ebcbb2f2ea17 # v18.0.3
     permissions:
       contents: read
       actions: read
@@ -300,7 +327,7 @@ jobs:
       github.repository == 'Living-Proof-Labs/livingproof-evaluator-run' && github.ref_protected
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@2855bcd6c1f9cf2ff675f5111dfc988beb004a50 # v1.5.35
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@dda765ceae1c638c816b567e04368553ae97025e # v1.5.40
     with:
       draft-release: true
   package-release:
@@ -317,7 +344,7 @@ jobs:
       needs.release.outputs.commit == github.sha
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/living-proof-labs/livingproof:17.9.34-development@sha256:60b67f5d474785cfa0c22787b0f1194dfbf22e0d59b1a493f4b979b98125c36a
+      image: ghcr.io/living-proof-labs/livingproof:18.0.3-development@sha256:581fc34a0df8c5fe9d666fba30407e6cd059d5846eba30e635540db3f483fcb2
       options: --user root
     defaults:
       run:
@@ -354,7 +381,7 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=all)"
       - name: Build wheel, source archive and checksums
         id: package
-        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@d3254ba995c77f2e0a1729170e87933ac422144e # v1.4.14
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@d1e5207906f2a09c5980dac8ca3ca0688bd64eed # v1.4.18
         with:
           out-dir: dist
           smoke-import: livingproof_evaluator_run
@@ -411,7 +438,7 @@ jobs:
           printf '%s  SHA256SUMS\n' "$CHECKSUM_DIGEST" | sha256sum --check --strict
           sha256sum --check --strict SHA256SUMS
       - name: Publish verified distributions and verify anonymous downloads
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@eb13df8d6638d9bcdb81c3514c8cef55da1e0500 # v10.0.67
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@3c430d7afe9214eea5fe1cd062aa2827b322af2f # v10.0.73
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           asset-policy: strict
@@ -444,20 +471,21 @@ jobs:
       group: run-integrity-pypi-queue-${{ github.sha }}
       cancel-in-progress: false
     steps:
-      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@d3254ba995c77f2e0a1729170e87933ac422144e # v1.4.14
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@d1e5207906f2a09c5980dac8ca3ca0688bd64eed # v1.4.18
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           source-sha: ${{ github.sha }}
           source-event: push-attempt
   manual-release:
-    # Release-first (#106): the Pages manual for the release's version and commit,
-    # built only when this push published tag v<version> at github.sha.
-    needs: [release, publish-release]
+    # Release-first (#106): the Pages manual and origin report for the release's version and
+    # commit, built only when this push published tag v<version> at github.sha.
+    needs: [release, package-release, publish-release]
     if: >-
       !cancelled() &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.release.result == 'success' &&
       needs.release.outputs.draft-created == 'true' &&
+      needs.package-release.result == 'success' &&
       needs.publish-release.result == 'success' &&
       needs.release.outputs.version != '' &&
       needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) &&
@@ -471,6 +499,9 @@ jobs:
       version: ${{ needs.release.outputs.version }}
       plan-run: ${{ github.run_id }}
       plan-attempt: ${{ github.run_attempt }}
+      release-tag: ${{ needs.release.outputs.git-tag }}
+      release-wheel-artifact-id: ${{ needs.package-release.outputs.artifact-id }}
+      release-wheel-checksum-digest: ${{ needs.package-release.outputs.checksum-digest }}
   deploy:
     # A main push deploys manual-release; the workflow_dispatch retry deploys manual.
     needs: [manual, manual-release, release, publish-release]
@@ -637,7 +668,7 @@ jobs:
           test -f "${{ runner.temp }}/release-manual/index.html"
       - name: Assemble open PR previews
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@856253386a6bb337bca892f25aa7b76d5c54e6a5 # v2.13.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml
@@ -646,7 +677,7 @@ jobs:
       - name: Deploy GitHub Pages
         if: steps.assemble.outputs.published == 'true'
         id: deployment
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@856253386a6bb337bca892f25aa7b76d5c54e6a5 # v2.13.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@73f28fce7e2a25136e23e77d37195fd2be701d61 # v2.14.10
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
 

@@ -26,9 +26,22 @@ Run Integrity report view.
 ## Smoke
 
 Each pull request's Run Integrity smoke runs the pinned Unitree G1 walk-hallway trial
-through verify-action with this commit's evaluator, and requires a contract-valid result with
-a status for each of the five checks. A robot FAIL on that trial, or a check that grades FAIL,
-is a result, not a failure of the smoke.
+through verify-action with this commit's evaluator and the local `tools/smoke/hallway-open.json`
+fixture, requires a contract-valid result with a status for each of the five checks, and
+assembles and validates the origin report with `report-action` and `tools/origin_reports.py`.
+A robot FAIL on that trial, or a check that grades FAIL, is a result, not a failure of the smoke.
+
+## Origin reports
+
+Each release publishes the manual together with a fresh Run Integrity origin report produced
+in this repository with only `livingproof-run-integrity` enabled (no `ai-agent` or
+`human-review-*` evaluators) inside the pinned `livingproof` runtime image:
+
+- [Open the Run Integrity reports](https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/)
+- [Publication record](https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/publication.json)
+
+Pull request previews include the validated origin report built from that pull request at
+`reports/` beside the preview manual.
 
 ## Checks
 

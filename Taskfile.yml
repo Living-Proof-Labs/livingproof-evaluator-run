@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+version: '3'
+
+tasks:
+  setup:
+    desc: Sync locked dependencies
+    cmds:
+      - uv sync --locked
+  manual:setup:
+    desc: Install locked manual dependencies
+    cmds:
+      - task: setup
+  manual:build:
+    desc: Build the shared manual and preserve published release reports
+    cmds:
+      - uv run --locked --no-sync python tools/shared_manual.py build
+  manual:verify:
+    desc: Verify the shared manual
+    cmds:
+      - uv run --locked --no-sync python tools/shared_manual.py verify
