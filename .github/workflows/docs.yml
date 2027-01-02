@@ -103,7 +103,7 @@ jobs:
           enable-cache: false
       - run: uv sync --locked
       - name: Stage shared docs theme
-        uses: Living-Proof-Labs/living-proof-labs.github.io@06340f28edfc6f942a9fc1c914748e2560208f28 # v2.14.7
+        uses: Living-Proof-Labs/living-proof-labs.github.io@744840f6f407f1666e46e2f3476e222ba2457ef7 # v2.14.8
         with:
           destination: artifacts/docs-brand.css
       - run: uv run --no-sync python tools/docs.py
@@ -187,7 +187,7 @@ jobs:
       - name: Build the release origin-report runtime image
         id: overlay
         if: inputs.report-artifact-id == ''
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d497fffe6d0947873bfd20b4cfe8200e7b862d4 # v17.9.39
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@7a61701007082fc53eb45a5c9165bb91ad024515 # v17.9.42
         with:
           step: prepare-image
           base-image: ${{ steps.runtime-image.outputs.ref }}
@@ -209,14 +209,14 @@ jobs:
           diff -u "$RUNNER_TEMP/base-keep.txt" "$RUNNER_TEMP/release-keep.txt"
       - name: Put the release runtime CLI first on PATH
         if: inputs.report-artifact-id == ''
-        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@9d497fffe6d0947873bfd20b4cfe8200e7b862d4 # v17.9.39
+        uses: Living-Proof-Labs/livingproof/.github/actions/system-test@7a61701007082fc53eb45a5c9165bb91ad024515 # v17.9.42
         with:
           step: setup-shim
           image: ${{ steps.overlay.outputs.image }}
       - name: Run verify-action for the released origin Run Integrity report
         id: verify-origin
         if: inputs.report-artifact-id == ''
-        uses: Living-Proof-Labs/verify-action@9d66f8aa627b06c34231fdcc9626b6608f4884df # v2.0.30
+        uses: Living-Proof-Labs/verify-action@d6d98f324c04b8140450b6108727eb0de084af8d # v2.0.32
         with:
           config: tools/smoke/verifier.json
           output: ${{ runner.temp }}/origin-results
@@ -233,7 +233,7 @@ jobs:
           uv run --no-sync python tools/smoke_proof.py --run-json "$RUN_JSON" --version "$MANUAL_VERSION"
       - name: Assemble the released origin Run Integrity report
         if: inputs.report-artifact-id == ''
-        uses: Living-Proof-Labs/report-action@cbcce6008aefadd93dd467b5d13ced9c967aaf75 # v1.14.0
+        uses: Living-Proof-Labs/report-action@921562a7461a3defce6087cfc531beb500bb7ca4 # v1.14.2
         with:
           results-dir: ${{ runner.temp }}/origin-results
           output: ${{ github.workspace }}/site/reports
