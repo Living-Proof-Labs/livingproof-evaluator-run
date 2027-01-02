@@ -272,6 +272,7 @@ jobs:
         id: package
         run: |
           set -euo pipefail
+          python3 tools/preserve_reports.py site/reports
           python3 - <<'PY'
           import json, os
           with open('site/build.json') as f:

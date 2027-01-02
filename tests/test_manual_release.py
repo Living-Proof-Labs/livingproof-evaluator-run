@@ -151,8 +151,8 @@ def test_pr_preview_and_release_bundle_contracts():
     assert f"artifact-name: {expected_name}" in previews_yml
     assert f"artifact_name: {expected_name}" in previews_yml
     assert "preview-workflow: verify.yml" in previews_yml
-    assert "release-workflow: verify.yml" in previews_yml
-    assert "allow-missing-release-bundle: 'true'" in previews_yml
+    assert "main-dir: artifacts/manual/html" in previews_yml
+    assert "release-workflow:" not in previews_yml
     assert "steps.assemble.outputs.published == 'true'" in previews_yml
 
 
@@ -160,7 +160,12 @@ def test_preview_and_release_use_one_immutable_publisher_pin():
     publisher = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/"
     expected = {
         "verify.yml": {"publish-pr-previews", "deploy-pages"},
-        "manual-previews.yml": {"resolve-latest-release", "publish-pr-previews", "deploy-pages"},
+        "manual-previews.yml": {
+            "resolve-latest-release",
+            "build-manual",
+            "publish-pr-previews",
+            "deploy-pages",
+        },
     }
     pins = set()
     for name, actions in expected.items():
