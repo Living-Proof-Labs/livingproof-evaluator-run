@@ -256,6 +256,7 @@ jobs:
         with:
           viewer-dir: ${{ runner.temp }}/origin-viewer
           report-version: ${{ inputs.version }}
+          previous-site: https://docs.livingprooflabs.com/livingproof-evaluator-run/
           output: ${{ github.workspace }}/site/reports
           image: ${{ steps.runtime-image.outputs.ref }}
           upload-artifact: "false"

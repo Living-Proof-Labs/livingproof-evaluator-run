@@ -515,7 +515,9 @@ def finalize_root(
     if not isinstance(version_index_runs, list) or not version_index_runs:
         raise SystemExit(f"Versioned report {report_version} index.json lists no runs")
     catalog_count = versions[report_version].get("count")
-    if catalog_count is not None and catalog_count != len(version_index_runs):
+    if catalog_count is not None and (
+        isinstance(catalog_count, bool) or catalog_count != len(version_index_runs)
+    ):
         raise SystemExit(
             f"Versioned catalog count {catalog_count!r} for {report_version} "
             f"does not match index.json runs ({len(version_index_runs)})"
