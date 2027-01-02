@@ -100,6 +100,59 @@ class PreserveReportsTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 preserve.entries(encoded({"files": {name: "0" * 64}}))
 
+    def test_restores_versioned_catalog_trees_byte_for_byte(self):
+        run_id = "01a264cb-b948-71bf-94b0-1483bb9ecc91"
+        for version in ("1.2.2", "1.2.3"):
+            vdir = self.reports / version
+            (vdir / "runs" / run_id).mkdir(parents=True)
+            (vdir / "index.html").write_bytes(f"<html>{version}</html>".encode())
+            (vdir / "index.json").write_bytes(encoded({"runs": [{"id": run_id}]}))
+            (vdir / "runs" / run_id / "run.json").write_bytes(encoded({"id": run_id}))
+            (vdir / "publication.json").write_bytes(
+                encoded({"release_tag": f"v{version}", "release_commit": COMMIT})
+            )
+            (vdir / "files.json").write_bytes(encoded({"files": {}}))
+        (self.reports / "index.json").write_bytes(
+            encoded(
+                {
+                    "format": "livingproof-versioned-reports/2",
+                    "versions": {"1.2.2": {"count": 1}, "1.2.3": {"count": 1}},
+                }
+            )
+        )
+        (self.reports / "publication.json").write_bytes(
+            encoded({"report_version": "1.2.3", "release_tag": "v1.2.3", "release_commit": COMMIT})
+        )
+        (self.site / "404.html").write_bytes(b"<!-- livingproof-versioned-reports-404:begin -->")
+        preserve.write_inventory(self.reports)
+        self.restore()
+        for path in (self.site / "reports").rglob("*"):
+            if path.is_file():
+                relative = path.relative_to(self.site / "reports")
+                self.assertEqual((self.destination / relative).read_bytes(), path.read_bytes())
+        self.assertEqual(
+            (self.destination.parent / "404.html").read_bytes(),
+            (self.site / "404.html").read_bytes(),
+        )
+
+    def test_rejects_symlink_error_page_target(self):
+        self.destination.parent.mkdir(parents=True)
+        real = self.root / "real-404.html"
+        real.write_bytes(b"real")
+        (self.destination.parent / "404.html").symlink_to(real)
+        with self.assertRaisesRegex(ValueError, "symlink 404.html"):
+            self.restore()
+        self.assertFalse(self.destination.exists())
+
+    def test_rejects_symlink_inside_versioned_catalog(self):
+        vdir = self.reports / "1.2.3"
+        vdir.mkdir()
+        target = self.root / "outside.txt"
+        target.write_bytes(b"outside")
+        (vdir / "link.txt").symlink_to(target)
+        with self.assertRaisesRegex(ValueError, "symbolic link"):
+            preserve.write_inventory(self.reports)
+
 
 if __name__ == "__main__":
     unittest.main()

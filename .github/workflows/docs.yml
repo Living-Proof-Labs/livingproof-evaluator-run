@@ -236,7 +236,7 @@ jobs:
         uses: Living-Proof-Labs/report-action@bee93e61ff1f8eb0a525e8a2f519211911741d9e # v1.14.4
         with:
           results-dir: ${{ runner.temp }}/origin-results
-          output: ${{ github.workspace }}/site/reports
+          output: ${{ runner.temp }}/origin-viewer
           image: ${{ steps.overlay.outputs.image }}
           upload-artifact: "false"
       - name: Validate the released origin Run Integrity report
@@ -245,8 +245,29 @@ jobs:
           RUNTIME_IMAGE: ${{ steps.runtime-image.outputs.ref }}
         run: |
           set -euo pipefail
-          uv run --no-sync python tools/origin_reports.py site/reports \
+          uv run --no-sync python tools/origin_reports.py "${RUNNER_TEMP}/origin-viewer" \
             --version "$MANUAL_VERSION" \
+            --release-tag "$RELEASE_TAG" \
+            --commit "$SOURCE_SHA" \
+            --runtime-image "$RUNTIME_IMAGE"
+      - name: Publish versioned release Run Integrity reports
+        if: inputs.report-artifact-id == ''
+        uses: Living-Proof-Labs/report-action@bee93e61ff1f8eb0a525e8a2f519211911741d9e # v1.14.4
+        with:
+          viewer-dir: ${{ runner.temp }}/origin-viewer
+          report-version: ${{ inputs.version }}
+          output: ${{ github.workspace }}/site/reports
+          image: ${{ steps.runtime-image.outputs.ref }}
+          upload-artifact: "false"
+      - name: Finalize the versioned origin reports catalog
+        if: inputs.report-artifact-id == ''
+        env:
+          RUNTIME_IMAGE: ${{ steps.runtime-image.outputs.ref }}
+        run: |
+          set -euo pipefail
+          uv run --no-sync python tools/origin_reports.py \
+            --finalize-root site/reports \
+            --report-version "$MANUAL_VERSION" \
             --release-tag "$RELEASE_TAG" \
             --commit "$SOURCE_SHA" \
             --runtime-image "$RUNTIME_IMAGE"
@@ -431,7 +452,55 @@ jobs:
               if any(metadata.get(key) != value for key, value in expected.items()) or metadata['source_dirty'] is not False:
                   raise SystemExit('Downloaded Pages tar identifies the wrong source, version, run or attempt')
 
-              report_html = regular_bytes(tar, './reports/index.html').decode('utf-8')
+              class CatalogLinks(html.parser.HTMLParser):
+                  def __init__(self):
+                      super().__init__()
+                      self.hrefs = []
+
+                  def handle_starttag(self, tag, attrs):
+                      if tag == 'a':
+                          href = dict(attrs).get('href')
+                          if href:
+                              self.hrefs.append(href)
+
+              version = os.environ['MANUAL_VERSION']
+              is_release = bool(re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version))
+              if is_release:
+                  catalog = json.loads(regular_bytes(tar, './reports/index.json'))
+                  if (
+                      catalog.get('format') != 'livingproof-versioned-reports/2'
+                      or not isinstance(catalog.get('versions'), dict)
+                      or version not in catalog['versions']
+                  ):
+                      raise SystemExit('Pages tar reports/index.json is not a valid versioned catalog for this release')
+                  catalog_links = CatalogLinks()
+                  catalog_links.feed(regular_bytes(tar, './reports/index.html').decode('utf-8'))
+                  if f'{version}/index.html' not in catalog_links.hrefs:
+                      raise SystemExit(f'Pages tar reports/index.html does not link {version}/index.html')
+                  viewer_root = f'./reports/{version}'
+                  detail_prefix = f'{version}/'
+                  regular_bytes(tar, f'{viewer_root}/files.json')
+                  error_page = regular_bytes(tar, './404.html').decode('utf-8')
+                  if 'livingproof-versioned-reports-404:begin' not in error_page:
+                      raise SystemExit('Pages tar 404.html is missing the versioned reports marker')
+                  inventory = json.loads(regular_bytes(tar, './reports/report-files.json'))
+                  inv_files = inventory.get('files') if isinstance(inventory, dict) else None
+                  for required in (
+                      'index.html',
+                      'index.json',
+                      'publication.json',
+                      f'{version}/files.json',
+                      f'{version}/index.html',
+                      f'{version}/index.json',
+                      f'{version}/publication.json',
+                  ):
+                      if not isinstance(inv_files, dict) or required not in inv_files:
+                          raise SystemExit(f'Pages tar report-files.json is missing {required}')
+              else:
+                  viewer_root = './reports'
+                  detail_prefix = ''
+
+              report_html = regular_bytes(tar, f'{viewer_root}/index.html').decode('utf-8')
               assets = Assets()
               assets.feed(report_html)
               app_scripts = [
@@ -458,40 +527,69 @@ jobs:
                   if not parts or any(part in {'', '.', '..'} for part in parts):
                       raise SystemExit(f'Pages tar report index references unsafe asset: {ref!r}')
                   rel = '/'.join(parts)
-                  if not regular_bytes(tar, './reports/' + rel):
+                  if not regular_bytes(tar, f'{viewer_root}/' + rel):
                       raise SystemExit(f'Pages tar report asset is empty: {rel}')
 
-              index = json.loads(regular_bytes(tar, './reports/index.json'))
+              index = json.loads(regular_bytes(tar, f'{viewer_root}/index.json'))
               index_runs = index.get('runs')
               if not isinstance(index_runs, list) or not index_runs:
                   raise SystemExit('Pages tar origin report index.json lists no runs')
               publication = json.loads(regular_bytes(tar, './reports/publication.json'))
+              pub_runs = publication.get('runs') if isinstance(publication, dict) else None
               if (
-                  publication.get('release_commit') != os.environ['SOURCE_SHA']
+                  not isinstance(publication, dict)
+                  or publication.get('release_commit') != os.environ['SOURCE_SHA']
                   or publication.get('evaluator_id') != 'livingproof-run-integrity'
                   or not isinstance(publication.get('runtime_image'), str)
                   or not publication.get('runtime_image', '').strip()
-                  or not publication.get('runs')
+                  or not isinstance(pub_runs, list)
+                  or not pub_runs
               ):
                   raise SystemExit('Pages tar origin report publication record is invalid')
-              version = os.environ['MANUAL_VERSION']
-              if re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', version):
+              if is_release:
                   if (
                       publication.get('release_tag') != 'v' + version
                       or publication.get('evaluator_version') != version
+                      or publication.get('report_version') != version
                   ):
                       raise SystemExit('Pages tar origin report release version/tag mismatch')
-              elif publication.get('release_tag') is not None:
-                  raise SystemExit('Pages tar PR preview origin report must not set release_tag')
+                  version_pub = json.loads(regular_bytes(tar, f'{viewer_root}/publication.json'))
+                  version_runs = version_pub.get('runs') if isinstance(version_pub, dict) else None
+                  if (
+                      not isinstance(version_pub, dict)
+                      or version_pub.get('release_tag') != 'v' + version
+                      or version_pub.get('release_commit') != os.environ['SOURCE_SHA']
+                      or version_pub.get('evaluator_version') != version
+                      or version_pub.get('evaluator_id') != 'livingproof-run-integrity'
+                      or version_pub.get('runtime_image') != publication.get('runtime_image')
+                      or not isinstance(version_runs, list)
+                      or not version_runs
+                  ):
+                      raise SystemExit('Pages tar versioned publication record mismatch')
+              elif publication.get('release_tag') is not None or publication.get('report_version') is not None:
+                  raise SystemExit('Pages tar PR preview origin report must not set release_tag or report_version')
               pub_ids = []
-              for run in publication['runs']:
+              for run in pub_runs:
+                  if not isinstance(run, dict):
+                      raise SystemExit('Pages tar origin report publication record has non-object run')
                   run_id = run.get('id', '')
-                  if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', run_id):
+                  if not isinstance(run_id, str) or not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', run_id):
                       raise SystemExit(f'Pages tar origin report has unsafe run id: {run_id!r}')
-                  if run.get('detail') != f'index.html#run={run_id}&evaluator=livingproof-run-integrity':
+                  if run.get('detail') != f'{detail_prefix}index.html#run={run_id}&evaluator=livingproof-run-integrity':
                       raise SystemExit(f'Pages tar origin report has unexpected detail link for {run_id}')
-                  regular_bytes(tar, f'./reports/runs/{run_id}/run.json')
+                  regular_bytes(tar, f'{viewer_root}/runs/{run_id}/run.json')
                   pub_ids.append(run_id)
+              if is_release:
+                  version_ids = []
+                  for run in version_runs:
+                      if not isinstance(run, dict):
+                          raise SystemExit('Pages tar versioned publication record has non-object run')
+                      run_id = run.get('id', '')
+                      if not isinstance(run_id, str) or run.get('detail') != f'index.html#run={run_id}&evaluator=livingproof-run-integrity':
+                          raise SystemExit(f'Pages tar versioned report has unexpected detail link for {run_id}')
+                      version_ids.append(run_id)
+                  if set(version_ids) != set(pub_ids) or len(version_ids) != len(pub_ids):
+                      raise SystemExit('Pages tar versioned publication.json runs differ from root publication.json')
               index_ids = []
               for entry in index_runs:
                   entry_id = entry.get('id') if isinstance(entry, dict) else None
