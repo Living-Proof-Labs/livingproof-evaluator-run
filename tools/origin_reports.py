@@ -31,6 +31,8 @@ PEP440_DEV_LOCAL = re.compile(
     r"^(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\.(0|[1-9]\d*))?\.dev(0|[1-9]\d*)\+[0-9A-Za-z.-]+$"
 )
 WEBM_MAGIC = b"\x1a\x45\xdf\xa3"
+VERSIONED_FORMAT = "livingproof-versioned-reports/2"
+STABLE_SEMVER = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 
 
 class _ReportIndexParser(HTMLParser):
@@ -437,9 +439,146 @@ def finalize(
     return publication
 
 
+def finalize_root(
+    reports_root: Path,
+    *,
+    report_version: str,
+    release_tag: str = "",
+    release_commit: str = "",
+) -> dict:
+    """Validate a versioned origin report catalog and write root publication.json."""
+    if (
+        not report_version
+        or "/" in report_version
+        or not _is_safe_rel(report_version)
+        or STABLE_SEMVER.fullmatch(report_version) is None
+    ):
+        raise SystemExit(f"Invalid report version {report_version!r}: expected stable SemVer")
+    if release_commit and COMMIT_PATTERN.fullmatch(release_commit) is None:
+        raise SystemExit(f"Invalid release commit {release_commit!r}: expected 40 hex characters")
+    if release_tag and release_tag != f"v{report_version}":
+        raise SystemExit(
+            f"Release tag {release_tag!r} does not match report version {report_version!r}"
+        )
+
+    if reports_root.is_symlink() or not reports_root.is_dir():
+        raise SystemExit(f"Versioned reports root is missing or unsafe: {reports_root}")
+    index_html_path = _resolve_regular_file(reports_root, "index.html", "versioned catalog HTML")
+    index_json_path = _resolve_regular_file(reports_root, "index.json", "versioned catalog JSON")
+
+    catalog = _read_json(index_json_path)
+    versions = catalog.get("versions")
+    if catalog.get("format") != VERSIONED_FORMAT or not isinstance(versions, dict):
+        raise SystemExit(f"Reports index.json under {reports_root} is not a versioned catalog")
+    if report_version not in versions:
+        raise SystemExit(f"Versioned catalog is missing {report_version!r}")
+    catalog_html = index_html_path.read_text(encoding="utf-8")
+    if f'href="{report_version}/index.html"' not in catalog_html:
+        raise SystemExit(f"Versioned catalog HTML does not link {report_version}/index.html")
+
+    version_dir = reports_root / report_version
+    if (
+        version_dir.is_symlink()
+        or not version_dir.resolve().is_relative_to(reports_root.resolve())
+        or not version_dir.is_dir()
+    ):
+        raise SystemExit(f"Versioned report directory is missing or unsafe: {version_dir}")
+
+    version_index_html = _resolve_regular_file(
+        version_dir, "index.html", f"versioned {report_version} report index HTML"
+    )
+    _validate_asset_refs(version_dir, version_index_html)
+    version_index = _read_json(
+        _resolve_regular_file(
+            version_dir, "index.json", f"versioned {report_version} report index JSON"
+        )
+    )
+    version_index_runs = version_index.get("runs")
+    if not isinstance(version_index_runs, list) or not version_index_runs:
+        raise SystemExit(f"Versioned report {report_version} index.json lists no runs")
+
+    version_pub = _read_json(
+        _resolve_regular_file(
+            version_dir, "publication.json", f"versioned {report_version} publication record"
+        )
+    )
+    if version_pub.get("evaluator_id") != EVALUATOR_ID:
+        raise SystemExit(f"Versioned publication evaluator_id must be {EVALUATOR_ID!r}")
+    if version_pub.get("evaluator_version") != report_version:
+        raise SystemExit(
+            f"Versioned publication evaluator_version {version_pub.get('evaluator_version')!r} "
+            f"does not match {report_version!r}"
+        )
+    if release_tag and version_pub.get("release_tag") != release_tag:
+        raise SystemExit(
+            f"Versioned publication release_tag {version_pub.get('release_tag')!r} "
+            f"does not match {release_tag!r}"
+        )
+    if release_commit and version_pub.get("release_commit") != release_commit:
+        raise SystemExit(
+            f"Versioned publication release_commit {version_pub.get('release_commit')!r} "
+            f"does not match {release_commit!r}"
+        )
+
+    runs = version_pub.get("runs")
+    if not isinstance(runs, list) or not runs:
+        raise SystemExit("Versioned publication record lists no runs")
+    seen_run_ids: set[str] = set()
+    root_runs: list[dict] = []
+    for entry in runs:
+        if not isinstance(entry, dict):
+            raise SystemExit("Versioned publication record contains a non-object run entry")
+        run_id = entry.get("id")
+        if not isinstance(run_id, str) or RUN_ID_PATTERN.fullmatch(run_id) is None:
+            raise SystemExit(f"Versioned publication record has unsafe run id {run_id!r}")
+        if run_id in seen_run_ids:
+            raise SystemExit(f"Versioned publication record has duplicate run id {run_id!r}")
+        seen_run_ids.add(run_id)
+        expected_detail = f"index.html#run={run_id}&evaluator={EVALUATOR_ID}"
+        if entry.get("detail") != expected_detail:
+            raise SystemExit(
+                f"Versioned run {run_id} has unexpected detail link {entry.get('detail')!r}"
+            )
+        root_runs.append(
+            {
+                **entry,
+                "detail": f"{report_version}/index.html#run={run_id}&evaluator={EVALUATOR_ID}",
+            }
+        )
+
+    index_ids = [
+        entry.get("id") if isinstance(entry, dict) else None for entry in version_index_runs
+    ]
+    if set(index_ids) != seen_run_ids or len(index_ids) != len(seen_run_ids):
+        raise SystemExit(
+            f"Versioned report {report_version} index.json runs differ from publication.json"
+        )
+
+    root_pub_path = reports_root / "publication.json"
+    if root_pub_path.is_symlink():
+        raise SystemExit(f"publication.json must not be a symlink: {root_pub_path}")
+    publication = {
+        **version_pub,
+        "report_version": report_version,
+        "runs": root_runs,
+    }
+    _write_json(root_pub_path, publication)
+    return publication
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("reports_dir", type=Path, help="Assembled reports directory")
+    parser.add_argument("reports_dir", nargs="?", type=Path, help="Assembled reports directory")
+    parser.add_argument(
+        "--finalize-root",
+        type=Path,
+        help="Versioned reports root directory to validate and write root publication.json",
+    )
+    parser.add_argument(
+        "--report-version",
+        default="",
+        help="Published stable SemVer version for --finalize-root",
+    )
     parser.add_argument(
         "--version",
         dest="evaluator_version",
@@ -469,14 +608,30 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    publication = finalize(
-        args.reports_dir,
-        evaluator_version=args.evaluator_version,
-        release_tag=args.release_tag,
-        release_commit=args.release_commit,
-        runtime_image=args.runtime_image,
-        check_only=args.check_only,
-    )
+    if args.finalize_root is not None:
+        if args.reports_dir is not None or args.check_only:
+            parser.error("--finalize-root cannot be combined with reports_dir or --check-only")
+        if not args.report_version:
+            parser.error("--finalize-root requires --report-version")
+        publication = finalize_root(
+            args.finalize_root,
+            report_version=args.report_version,
+            release_tag=args.release_tag,
+            release_commit=args.release_commit,
+        )
+    else:
+        if args.reports_dir is None:
+            parser.error("reports_dir is required unless --finalize-root is provided")
+        if args.report_version:
+            parser.error("--report-version requires --finalize-root")
+        publication = finalize(
+            args.reports_dir,
+            evaluator_version=args.evaluator_version,
+            release_tag=args.release_tag,
+            release_commit=args.release_commit,
+            runtime_image=args.runtime_image,
+            check_only=args.check_only,
+        )
     print(json.dumps(publication, indent=2))
 
 

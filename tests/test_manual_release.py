@@ -181,3 +181,42 @@ def test_preview_and_release_use_one_immutable_publisher_pin():
             assert re.fullmatch(r"[0-9a-f]{40}", pin)
             pins.add(pin)
     assert len(pins) == 1
+
+
+def test_release_reports_publish_versioned_catalog_without_changing_pr_previews():
+    docs = workflow("docs.yml")
+    build = docs["jobs"]["build"]
+    assemble = verify_step(build, "Assemble the released origin Run Integrity report")
+    validate = verify_step(build, "Validate the released origin Run Integrity report")
+    publish = verify_step(build, "Publish versioned release Run Integrity reports")
+    finalize_step = verify_step(build, "Finalize the versioned origin reports catalog")
+
+    assert assemble["if"] == "inputs.report-artifact-id == ''"
+    assert assemble["with"]["output"] == "${{ runner.temp }}/origin-viewer"
+    assert assemble["with"]["upload-artifact"] == "false"
+    assert '"${RUNNER_TEMP}/origin-viewer"' in validate["run"]
+    assert publish["if"] == "inputs.report-artifact-id == ''"
+    assert publish["uses"].startswith(
+        "Living-Proof-Labs/report-action@bee93e61ff1f8eb0a525e8a2f519211911741d9e"
+    )
+    assert publish["with"]["viewer-dir"] == "${{ runner.temp }}/origin-viewer"
+    assert publish["with"]["report-version"] == "${{ inputs.version }}"
+    assert publish["with"]["output"] == "${{ github.workspace }}/site/reports"
+    assert publish["with"]["image"] == "${{ steps.runtime-image.outputs.ref }}"
+    assert publish["with"]["upload-artifact"] == "false"
+    assert "--finalize-root site/reports" in finalize_step["run"]
+    assert '--report-version "$MANUAL_VERSION"' in finalize_step["run"]
+
+    # PR preview path continues validating the rolling viewer at site/reports.
+    preview_validate = verify_step(build, "Verify the downloaded PR origin Run Integrity report")
+    assert preview_validate["if"] == "inputs.report-artifact-id != ''"
+    assert "site/reports" in preview_validate["run"]
+    assert "--check-only" in preview_validate["run"]
+
+    readback = verify_step(
+        docs["jobs"]["verify-pages-artifact"],
+        "Verify the exact deployment tar and source identity",
+    )
+    assert "livingproof-versioned-reports/2" in readback["run"]
+    assert "report-files.json" in readback["run"]
+    assert "report_version" in readback["run"]

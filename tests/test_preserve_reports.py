@@ -100,6 +100,34 @@ class PreserveReportsTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 preserve.entries(encoded({"files": {name: "0" * 64}}))
 
+    def test_restores_versioned_catalog_trees_byte_for_byte(self):
+        for version in ("1.2.2", "1.2.3"):
+            vdir = self.reports / version
+            vdir.mkdir()
+            (vdir / "index.html").write_bytes(f"<html>{version}</html>".encode())
+            (vdir / "index.json").write_bytes(encoded({"runs": []}))
+            (vdir / "publication.json").write_bytes(
+                encoded({"release_tag": f"v{version}", "release_commit": COMMIT})
+            )
+            (vdir / "files.json").write_bytes(encoded({"files": {}}))
+        (self.reports / "index.json").write_bytes(
+            encoded(
+                {
+                    "format": "livingproof-versioned-reports/2",
+                    "versions": {"1.2.2": {"count": 0}, "1.2.3": {"count": 0}},
+                }
+            )
+        )
+        (self.reports / "publication.json").write_bytes(
+            encoded({"report_version": "1.2.3", "release_tag": "v1.2.3", "release_commit": COMMIT})
+        )
+        preserve.write_inventory(self.reports)
+        self.restore()
+        for path in (self.site / "reports").rglob("*"):
+            if path.is_file():
+                relative = path.relative_to(self.site / "reports")
+                self.assertEqual((self.destination / relative).read_bytes(), path.read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()

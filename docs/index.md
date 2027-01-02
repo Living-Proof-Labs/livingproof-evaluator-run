@@ -35,12 +35,13 @@ A robot FAIL on that trial, or a check that grades FAIL, is a result, not a fail
 
 Each release publishes the manual together with a fresh Run Integrity origin report produced
 in this repository with only `livingproof-run-integrity` enabled (no `ai-agent` or
-`human-review-*` evaluators) inside the pinned `livingproof` runtime image:
+`human-review-*` evaluators) inside the pinned `livingproof` runtime image. Release reports are
+published as versioned snapshots under `/reports/<version>/` behind the `/reports/` catalog:
 
 - [Open the Run Integrity reports](https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/)
-- [Publication record](https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/publication.json)
+- [Latest publication record](https://docs.livingprooflabs.com/livingproof-evaluator-run/reports/publication.json)
 
-Pull request previews include the validated origin report built from that pull request at
+Pull request previews include the validated rolling origin report built from that pull request at
 `reports/` beside the preview manual.
 
 ## Checks

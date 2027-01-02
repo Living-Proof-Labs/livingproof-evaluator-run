@@ -351,3 +351,138 @@ def test_finalize_rejects_missing_wrong_role_corrupt_or_symlink_video(tmp_path: 
     sym_video.symlink_to(copy)
     with pytest.raises(SystemExit, match="Symlink component"):
         origin_reports.finalize(reports_sym)
+
+
+def _make_versioned_catalog(
+    tmp_path: Path,
+    *,
+    version: str = "3.3.6",
+    release_tag: str = "v3.3.6",
+    release_commit: str = COMMIT,
+    catalog_format: str = "livingproof-versioned-reports/2",
+    versions: dict | None = None,
+    catalog_html: str | None = None,
+    version_pub_overrides: dict | None = None,
+    version_index_runs: list[dict] | None = None,
+) -> Path:
+    catalog_root = tmp_path / "catalog"
+    viewer = _make_reports(tmp_path / "viewer_stage", version=version, commit=release_commit)
+    pub = origin_reports.finalize(
+        viewer,
+        evaluator_version=version,
+        release_tag=release_tag,
+        release_commit=release_commit,
+        runtime_image=RUNTIME_IMAGE,
+    )
+    if version_pub_overrides:
+        pub = {**pub, **version_pub_overrides}
+        (viewer / "publication.json").write_text(json.dumps(pub), encoding="utf-8")
+    if version_index_runs is not None:
+        (viewer / "index.json").write_text(
+            json.dumps({"runs": version_index_runs}), encoding="utf-8"
+        )
+    catalog_root.mkdir(parents=True, exist_ok=True)
+    target = catalog_root / version
+    viewer.rename(target)
+    (catalog_root / "index.json").write_text(
+        json.dumps(
+            {
+                "format": catalog_format,
+                "versions": {version: {"count": 1}} if versions is None else versions,
+            }
+        ),
+        encoding="utf-8",
+    )
+    html = (
+        f'<!doctype html><html><body><a href="{version}/index.html">{version}</a></body></html>\n'
+        if catalog_html is None
+        else catalog_html
+    )
+    (catalog_root / "index.html").write_text(html, encoding="utf-8")
+    return catalog_root
+
+
+def test_finalize_root_writes_versioned_publication(tmp_path: Path) -> None:
+    catalog = _make_versioned_catalog(tmp_path)
+    publication = origin_reports.finalize_root(
+        catalog,
+        report_version="3.3.6",
+        release_tag="v3.3.6",
+        release_commit=COMMIT,
+    )
+    assert publication["report_version"] == "3.3.6"
+    assert publication["release_tag"] == "v3.3.6"
+    assert publication["release_commit"] == COMMIT
+    assert publication["evaluator_version"] == "3.3.6"
+    (run,) = publication["runs"]
+    assert run["detail"] == f"3.3.6/index.html#run={RUN_ID}&evaluator=livingproof-run-integrity"
+    assert json.loads((catalog / "publication.json").read_text(encoding="utf-8")) == publication
+    # Versioned snapshot publication.json keeps its relative detail link untouched.
+    snap_pub = json.loads((catalog / "3.3.6/publication.json").read_text(encoding="utf-8"))
+    assert snap_pub["runs"][0]["detail"] == (
+        f"index.html#run={RUN_ID}&evaluator=livingproof-run-integrity"
+    )
+    assert "report_version" not in snap_pub
+
+
+def test_finalize_root_rejects_invalid_catalog_and_inputs(tmp_path: Path) -> None:
+    good = _make_versioned_catalog(tmp_path / "good")
+    with pytest.raises(SystemExit, match="Invalid report version"):
+        origin_reports.finalize_root(good, report_version="../3.3.6")
+    with pytest.raises(SystemExit, match="Invalid report version"):
+        origin_reports.finalize_root(good, report_version="3.3.6-dev.1")
+    with pytest.raises(SystemExit, match="Release tag"):
+        origin_reports.finalize_root(good, report_version="3.3.6", release_tag="v9.9.9")
+    with pytest.raises(SystemExit, match="Invalid release commit"):
+        origin_reports.finalize_root(good, report_version="3.3.6", release_commit="bad")
+
+    not_v2 = _make_versioned_catalog(tmp_path / "not_v2", catalog_format="other/1")
+    with pytest.raises(SystemExit, match="not a versioned catalog"):
+        origin_reports.finalize_root(not_v2, report_version="3.3.6")
+
+    missing_ver = _make_versioned_catalog(tmp_path / "missing_ver", versions={})
+    with pytest.raises(SystemExit, match="missing '3.3.6'"):
+        origin_reports.finalize_root(missing_ver, report_version="3.3.6")
+
+    missing_link = _make_versioned_catalog(tmp_path / "missing_link", catalog_html="<p>none</p>")
+    with pytest.raises(SystemExit, match="does not link 3.3.6/index.html"):
+        origin_reports.finalize_root(missing_link, report_version="3.3.6")
+
+    bad_eval = _make_versioned_catalog(
+        tmp_path / "bad_eval", version_pub_overrides={"evaluator_version": "3.3.5"}
+    )
+    with pytest.raises(SystemExit, match="evaluator_version"):
+        origin_reports.finalize_root(bad_eval, report_version="3.3.6")
+
+    bad_tag = _make_versioned_catalog(
+        tmp_path / "bad_tag", version_pub_overrides={"release_tag": "v3.3.5"}
+    )
+    with pytest.raises(SystemExit, match="release_tag"):
+        origin_reports.finalize_root(bad_tag, report_version="3.3.6", release_tag="v3.3.6")
+
+    bad_commit = _make_versioned_catalog(
+        tmp_path / "bad_commit", version_pub_overrides={"release_commit": "c" * 40}
+    )
+    with pytest.raises(SystemExit, match="release_commit"):
+        origin_reports.finalize_root(bad_commit, report_version="3.3.6", release_commit=COMMIT)
+
+    bad_detail = _make_versioned_catalog(
+        tmp_path / "bad_detail",
+        version_pub_overrides={"runs": [{"id": RUN_ID, "detail": "wrong.html"}]},
+    )
+    with pytest.raises(SystemExit, match="unexpected detail link"):
+        origin_reports.finalize_root(bad_detail, report_version="3.3.6")
+
+    bad_index = _make_versioned_catalog(
+        tmp_path / "bad_index",
+        version_index_runs=[{"id": "01a264cb-b948-71bf-94b0-1483bb9ecc92"}],
+    )
+    with pytest.raises(SystemExit, match="differ from publication.json"):
+        origin_reports.finalize_root(bad_index, report_version="3.3.6")
+
+    sym_pub = _make_versioned_catalog(tmp_path / "sym_pub")
+    target = sym_pub / "target.json"
+    target.write_text("{}", encoding="utf-8")
+    (sym_pub / "publication.json").symlink_to(target)
+    with pytest.raises(SystemExit, match="must not be a symlink"):
+        origin_reports.finalize_root(sym_pub, report_version="3.3.6")
