@@ -183,7 +183,14 @@ def test_preview_and_release_use_one_immutable_publisher_pin():
     assert len(pins) == 1
 
 
-def test_release_reports_publish_versioned_catalog_without_changing_pr_previews():
+def test_release_reports_publish_versioned_catalog_without_changing_pr_previews(tmp_path):
+    import hashlib
+    import json
+    import os
+    import subprocess
+    import sys
+    import tarfile
+
     docs = workflow("docs.yml")
     build = docs["jobs"]["build"]
     assemble = verify_step(build, "Assemble the released origin Run Integrity report")
@@ -194,18 +201,26 @@ def test_release_reports_publish_versioned_catalog_without_changing_pr_previews(
     assert assemble["if"] == "inputs.report-artifact-id == ''"
     assert assemble["with"]["output"] == "${{ runner.temp }}/origin-viewer"
     assert assemble["with"]["upload-artifact"] == "false"
+    assert validate["if"] == "inputs.report-artifact-id == ''"
     assert '"${RUNNER_TEMP}/origin-viewer"' in validate["run"]
     assert publish["if"] == "inputs.report-artifact-id == ''"
-    assert publish["uses"].startswith(
-        "Living-Proof-Labs/report-action@bee93e61ff1f8eb0a525e8a2f519211911741d9e"
-    )
+    assert re.fullmatch(r"Living-Proof-Labs/report-action@[0-9a-f]{40}", publish["uses"])
+    assert publish["uses"] == assemble["uses"]
     assert publish["with"]["viewer-dir"] == "${{ runner.temp }}/origin-viewer"
     assert publish["with"]["report-version"] == "${{ inputs.version }}"
     assert publish["with"]["output"] == "${{ github.workspace }}/site/reports"
     assert publish["with"]["image"] == "${{ steps.runtime-image.outputs.ref }}"
     assert publish["with"]["upload-artifact"] == "false"
-    assert "--finalize-root site/reports" in finalize_step["run"]
-    assert '--report-version "$MANUAL_VERSION"' in finalize_step["run"]
+    assert finalize_step["if"] == "inputs.report-artifact-id == ''"
+    assert finalize_step["env"]["RUNTIME_IMAGE"] == "${{ steps.runtime-image.outputs.ref }}"
+    for flag in (
+        "--finalize-root site/reports",
+        '--report-version "$MANUAL_VERSION"',
+        '--release-tag "$RELEASE_TAG"',
+        '--commit "$SOURCE_SHA"',
+        '--runtime-image "$RUNTIME_IMAGE"',
+    ):
+        assert flag in finalize_step["run"]
 
     # PR preview path continues validating the rolling viewer at site/reports.
     preview_validate = verify_step(build, "Verify the downloaded PR origin Run Integrity report")
@@ -217,6 +232,120 @@ def test_release_reports_publish_versioned_catalog_without_changing_pr_previews(
         docs["jobs"]["verify-pages-artifact"],
         "Verify the exact deployment tar and source identity",
     )
-    assert "livingproof-versioned-reports/2" in readback["run"]
-    assert "report-files.json" in readback["run"]
-    assert "report_version" in readback["run"]
+    script = readback["run"].split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    run_id = "01a264cb-b948-71bf-94b0-1483bb9ecc91"
+    commit = "a" * 40
+    image = "ghcr.io/living-proof-labs/livingproof:18.0.3@sha256:" + "b" * 64
+
+    def write_tar(name, version, versioned):
+        site = tmp_path / name
+        site.mkdir()
+        (site / "build.json").write_text(
+            json.dumps(
+                {
+                    "source_commit": commit,
+                    "source_dirty": False,
+                    "version": version,
+                    "run_id": "42",
+                    "run_attempt": "1",
+                }
+            )
+        )
+        viewer = site / "reports" / version if versioned else site / "reports"
+        (viewer / "runs" / run_id).mkdir(parents=True)
+        (viewer / "index.html").write_text(
+            '<link rel="stylesheet" href="s.css"><script src="app.js"></script>'
+        )
+        (viewer / "s.css").write_text("body{}")
+        (viewer / "app.js").write_text("ok()")
+        (viewer / "index.json").write_text(
+            json.dumps({"runs": [{"id": run_id, "manifest": f"runs/{run_id}/run.json"}]})
+        )
+        (viewer / "runs" / run_id / "run.json").write_text(json.dumps({"id": run_id}))
+        base_pub = {
+            "release_tag": f"v{version}" if versioned else None,
+            "release_commit": commit,
+            "runtime_image": image,
+            "evaluator_id": "livingproof-run-integrity",
+            "evaluator_version": version,
+            "runs": [
+                {
+                    "id": run_id,
+                    "detail": f"index.html#run={run_id}&evaluator=livingproof-run-integrity",
+                }
+            ],
+        }
+        if versioned:
+            (site / "404.html").write_text("<!-- livingproof-versioned-reports-404:begin -->")
+            (viewer / "files.json").write_text(json.dumps({"files": {}}))
+            (viewer / "publication.json").write_text(json.dumps(base_pub))
+            (site / "reports" / "index.html").write_text(
+                f'<a href="{version}/index.html">{version}</a>'
+            )
+            (site / "reports" / "index.json").write_text(
+                json.dumps(
+                    {
+                        "format": "livingproof-versioned-reports/2",
+                        "versions": {version: {"count": 1}},
+                    }
+                )
+            )
+            (site / "reports" / "publication.json").write_text(
+                json.dumps(
+                    {
+                        **base_pub,
+                        "report_version": version,
+                        "runs": [
+                            {
+                                "id": run_id,
+                                "detail": f"{version}/index.html#run={run_id}&evaluator=livingproof-run-integrity",
+                            }
+                        ],
+                    }
+                )
+            )
+            (site / "reports" / "report-files.json").write_text(
+                json.dumps(
+                    {
+                        "files": {
+                            k: "0" * 64
+                            for k in (
+                                "index.html",
+                                "index.json",
+                                "publication.json",
+                                f"{version}/files.json",
+                                f"{version}/index.html",
+                                f"{version}/index.json",
+                                f"{version}/publication.json",
+                            )
+                        }
+                    }
+                )
+            )
+        else:
+            (site / "reports" / "publication.json").write_text(json.dumps(base_pub))
+        runner_tmp = tmp_path / f"{name}-tmp"
+        out_dir = runner_tmp / "pages-readback"
+        out_dir.mkdir(parents=True)
+        tar_path = out_dir / "artifact.tar"
+        with tarfile.open(tar_path, "w") as tar:
+            tar.add(site, arcname=".")
+        digest = hashlib.sha256(tar_path.read_bytes()).hexdigest()
+        env = {
+            **os.environ,
+            "RUNNER_TEMP": str(runner_tmp),
+            "EXPECTED_DIGEST": digest,
+            "PRODUCER_ATTEMPT": "1",
+            "MANUAL_VERSION": version,
+            "SOURCE_SHA": commit,
+            "GITHUB_RUN_ID": "42",
+        }
+        return env
+
+    for case, version, versioned in (
+        ("release", "3.3.6", True),
+        ("preview", "3.3.6-dev.1", False),
+    ):
+        env = write_tar(case, version, versioned)
+        result = subprocess.run([sys.executable, "-c", script], env=env, check=False)
+        assert result.returncode == 0, case

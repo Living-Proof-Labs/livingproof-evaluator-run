@@ -102,8 +102,13 @@ def restore(destination, version, commit, site=SITE, fetch=None):
 
         with ThreadPoolExecutor(max_workers=12) as pool:
             list(pool.map(download, files.items()))
+        (staging / "404.html").write_bytes(fetch("404.html"))
         check_identity()
+        error_target = destination.parent / "404.html"
+        if error_target.is_symlink():
+            raise ValueError(f"Refusing to overwrite symlink 404.html: {error_target}")
         (staging / "reports").rename(destination)
+        shutil.copyfile(staging / "404.html", error_target)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 

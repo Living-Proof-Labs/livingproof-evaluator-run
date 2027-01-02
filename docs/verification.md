@@ -44,14 +44,16 @@ previews embed that validated report under `site/reports/`.
 On `main`, after `release` and `publish-release` publish `v<version>`, the
 `manual-release` job installs the exact released wheel from `package-release`
 into the pinned `livingproof` runtime image, runs `verify-action`,
-`tools/smoke_proof.py`, `report-action`, and `tools/origin_reports.py`, then
-publishes the validated viewer into `site/reports/<version>/` under a
-`livingproof-versioned-reports/2` catalog via `report-action` (`viewer-dir` and
-`report-version`) and writes root `site/reports/publication.json` with
-`tools/origin_reports.py --finalize-root`. The initial bootstrap cutover omits
-`previous-site` because the prior rolling `reports/index.json` is not a v2
-catalog; the follow-up cutover enables `previous-site` to carry earlier
-versions forward.
+`tools/smoke_proof.py`, a first `report-action` pass assembling a rolling viewer
+into `${RUNNER_TEMP}/origin-viewer`, and `tools/origin_reports.py`. A second
+`report-action` pass (`viewer-dir` and `report-version`) then publishes that
+validated viewer into `site/reports/<version>/` under a
+`livingproof-versioned-reports/2` catalog, and
+`tools/origin_reports.py --finalize-root` writes root
+`site/reports/publication.json`. The initial bootstrap cutover omits
+`previous-site` because the prior rolling `reports/index.json` is not a
+`livingproof-versioned-reports/2` catalog; the follow-up cutover enables
+`previous-site` to carry earlier versions forward.
 
 To retry a Pages delivery after publication, use **Verify → Run workflow** on
 `main` with the existing stable tag (`vX.Y.Z`) that points to current `main`.
