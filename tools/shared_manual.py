@@ -36,7 +36,7 @@ def environment():
     if version:
         if not STABLE.fullmatch(version):
             raise SystemExit(f"Expected a stable release version, got {version!r}")
-        tagged = git("rev-parse", "--verify", f"refs/tags/v{version}^{commit}")
+        tagged = git("rev-parse", "--verify", f"refs/tags/v{version}^{{commit}}")
         if tagged != commit:
             raise SystemExit(f"Release tag v{version} does not point to {commit}")
     return env
