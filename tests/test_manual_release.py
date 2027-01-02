@@ -160,7 +160,12 @@ def test_preview_and_release_use_one_immutable_publisher_pin():
     publisher = "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/"
     expected = {
         "verify.yml": {"publish-pr-previews", "deploy-pages"},
-        "manual-previews.yml": {"resolve-latest-release", "build-manual", "publish-pr-previews", "deploy-pages"},
+        "manual-previews.yml": {
+            "resolve-latest-release",
+            "build-manual",
+            "publish-pr-previews",
+            "deploy-pages",
+        },
     }
     pins = set()
     for name, actions in expected.items():
